@@ -185,10 +185,10 @@
     </div>
 
     <div class="panel" style="border-left:4px solid var(--plum);">
-      <div style="font-weight:700;margin-bottom:0.4rem;">Agent: compare all invites at once</div>
+      <div style="font-weight:700;margin-bottom:0.4rem;">Meet the team: compare all invites at once</div>
       <p style="color:var(--muted);font-size:0.85rem;margin-top:0;">Paste the full text of every invite, one after another. Tag each one with <strong>#founders</strong> (high-leverage people), <strong>#output</strong> (a concrete build or deal), <strong>#familiar</strong> (an org you already know), or <strong>#topic:your-tag</strong>. The agent reads, scores, decides, and plans the week. It replaces the current queue.</p>
       <textarea id="agentInput" placeholder="Paste every invite here. Separate them with --- or just paste them one after another."></textarea>
-      <div class="btn-row"><button class="btn-run" onclick="runAgent()">Run the agent</button></div>
+      <div class="btn-row"><button class="btn-run" onclick="runAgent()">Send the team to work</button></div>
     </div>
     <div id="agentSummary"></div>
     <div id="queueSection" class="panel" style="display:none;">
@@ -827,12 +827,12 @@ function renderThinking(evs) {
     return `
     <div class="card think-card">
       <strong>${esc(ev.name)}</strong>
-      <div class="think-step" style="animation-delay:${base}s"><div class="think-head">Step 1: Read the invite</div>${step1}</div>
-      <div class="think-step" style="animation-delay:${(base + 0.9).toFixed(1)}s"><div class="think-head">Step 2: Score it</div>${step2}</div>
-      <div class="think-step" style="animation-delay:${(base + 1.8).toFixed(1)}s"><div class="think-head">Step 3: Decide</div>${step3}</div>
+      <div class="think-step" style="animation-delay:${base}s"><div class="think-head">Step 1 · Scout reads the invite</div>${step1}</div>
+      <div class="think-step" style="animation-delay:${(base + 0.9).toFixed(1)}s"><div class="think-head">Step 2 · Scorekeeper scores it</div>${step2}</div>
+      <div class="think-step" style="animation-delay:${(base + 1.8).toFixed(1)}s"><div class="think-head">Step 3 · Judge decides</div>${step3}</div>
     </div>`;
   });
-  return `<h2>How it decided</h2>${cards.join('')}`;
+  return `<h2>How the team decided</h2>${cards.join('')}`;
 }
 
 // --- ISO Multi-Week Optimizer ---
@@ -1070,7 +1070,7 @@ function renderAgentSummary() {
   const agreed = decisionLog.filter(x => x.agent === x.human).length;
   el.innerHTML = `
     <div class="card" style="border-left:4px solid var(--plum);">
-      <h2>What the agent recommends</h2>
+      <h2>What the team recommends</h2>
       <p>I read ${rows.length} invite${rows.length === 1 ? '' : 's'} and would go to ${goCount}.${waiting ? ` ${waiting} ${waiting === 1 ? 'needs' : 'need'} your call.` : ''}</p>
       <ol>${rows.map(r => `
         <li style="margin-bottom:0.6rem;">
@@ -1081,7 +1081,7 @@ function renderAgentSummary() {
           <div style="color:var(--muted);font-size:0.85rem;">${esc(r.ex.why.join(' '))}</div>
           ${r.gate.length && !r.ev.humanVerdict ? `
             <div class="card" style="background:var(--paper-deep);margin:0.4rem 0 0;">
-              <div style="font-weight:700;">Your call</div>
+              <div style="font-weight:700;">🚦 Gatekeeper asks: your call</div>
               <div style="font-size:0.85rem;">Why I'm asking: ${esc(r.gate.join(' '))}</div>
               <input id="why-${r.ev.id}" type="text" placeholder="Why? (optional, saved to the log)" style="margin:0.4rem 0;">
               <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
@@ -1092,7 +1092,7 @@ function renderAgentSummary() {
             </div>` : ''}
         </li>`).join('')}
       </ol>
-      ${decided ? `<p style="color:var(--muted);font-size:0.85rem;">Decision log: you have decided ${decided} time${decided === 1 ? '' : 's'} and agreed with the agent ${agreed} time${agreed === 1 ? '' : 's'}.</p>` : ''}
+      ${decided ? `<p style="color:var(--muted);font-size:0.85rem;">Diary: you have decided ${decided} time${decided === 1 ? '' : 's'} and agreed with the agent ${agreed} time${agreed === 1 ? '' : 's'}.</p>` : ''}
       <p style="color:var(--muted);font-size:0.85rem;">Clear, confident calls are made automatically. Anything unsure, borderline, or paid waits for you. The weekly plan below locks at most two events per ISO week.</p>
     </div>`;
 }

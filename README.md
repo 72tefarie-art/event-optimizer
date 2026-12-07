@@ -4,6 +4,18 @@
 
 Event Optimizer helps you decide which event invitations to accept. You paste in an invite, and the tool scores it using rules you choose, builds a week-by-week plan, and records how each event went so future scores improve.
 
+## Meet the team
+
+The tool works like a small team, where each member has one job:
+
+- **Scout** reads a pasted invite and pulls out the title, host, date, time, and format.
+- **Scorekeeper** scores the event's value and its practical side.
+- **Judge** turns those scores into GO, MAYBE, SKIP, or CANNOT REGISTER.
+- **Gatekeeper** stops and asks you when the Scout was unsure, the score is borderline, or the event is paid.
+- **Planner** fits the best events into each week, with at most two per week.
+- **Diary** remembers what you attended and how you rated it, so future scores improve.
+- **Storyteller** explains each decision in plain English.
+
 ## Why
 
 Invitations arrive faster than anyone can attend them, and they aren't equally worth your time. Choosing by gut feeling is hard to repeat, so it's easy to drift into going to the same group's events every week, or to overbook one busy week and skip a better event later. This tool makes the choice explicit: the same rules apply every time, the reasons are visible, and your past experiences feed back into future choices.

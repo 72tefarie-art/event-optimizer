@@ -9,6 +9,15 @@ Rules:
 - Learned ROI uses only rated events from the 365 days before the event date.
 - Org names are matched with norm_key(): "National IQ" == "NationalIQ".
 """
+# Team (the browser app uses the same names in its UI):
+#   Scout          reads pasted invites and pulls out the title, host, date and time  (parse_* / candidate_from_text)
+#   Scorekeeper    scores value and logistics                                       (score_single_event / rubric_score)
+#   Judge          turns the scores into GO / MAYBE / SKIP / CANNOT REGISTER          (decide)
+#   Gatekeeper     stops for a person on unsure, borderline or paid events            (review flags, confirm_event)
+#   Planner        fits the best events into each week, max two                       (optimize_schedule)
+#   Diary          remembers what you attended and rated                             (AttendanceHistory)
+#   Storyteller    explains each decision in plain English                           (explain in the browser app)
+
 
 from __future__ import annotations
 
