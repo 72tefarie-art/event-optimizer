@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
@@ -203,6 +203,7 @@ class EventCandidate:
     # Review layer: confidence per extracted field (1.0 = certain, 0.5 = default), and user confirmation
     field_confidence: dict = field(default_factory=dict)
     confirmed: bool = False
+    event_id: str = ""                            # Stable ID; blank = derived from name + date
 
     @property
     def parsed_date(self) -> date:
@@ -217,19 +218,31 @@ class EventCandidate:
         iso = self.parsed_date.isocalendar()
         return (iso.year, iso.week)
 
+    @property
+    def stable_id(self) -> str:
+        return self.event_id or f"{norm_key(self.name)}-{self.iso_date}"
+
+
+SCHEMA_VERSION = 2
 
 @dataclass
 class PastAttendanceRecord:
+    """One attended event. Saved with the same keys the browser app uses (see README)."""
     event_name: str
     org_name: str
     date_str: str                                 # Normalized ISO date "YYYY-MM-DD"
-    exclusivity_tier: str = ""
+    event_id: str = ""                            # Stable ID of the event it was logged from
     topic_tag: str = ""
-    actual_value_rating: Optional[int] = None     # None = unrated; 1 (low signal) to 5 (elite)
-    notes: str = ""
+    rating: Optional[int] = None                  # None = unrated; 1 (low signal) to 5 (elite)
 
 
-_RECORD_FIELDS = {f.name for f in fields(PastAttendanceRecord)}
+# Disk key -> record field. Reads the browser keys and the older Python keys.
+_KEY_MAP = {
+    "eventId": "event_id", "eventName": "event_name", "orgName": "org_name",
+    "isoDate": "date_str", "topicTag": "topic_tag", "rating": "rating",
+    "event_id": "event_id", "event_name": "event_name", "org_name": "org_name",
+    "date_str": "date_str", "topic_tag": "topic_tag", "actual_value_rating": "rating",
+}
 
 
 @dataclass
@@ -267,64 +280,68 @@ class AttendanceHistory:
         if not p.exists():
             return cls()
         raw = json.loads(p.read_text(encoding="utf-8"))
+        items = raw["records"] if isinstance(raw, dict) else raw  # v1 was a bare list
         records = []
-        for item in raw:
-            rec = PastAttendanceRecord(**{k: v for k, v in item.items() if k in _RECORD_FIELDS})
+        for item in items:
+            kwargs = {_KEY_MAP[k]: v for k, v in item.items() if k in _KEY_MAP}
+            rec = PastAttendanceRecord(**kwargs)
             rec.date_str = parse_flexible_date(rec.date_str).isoformat()
-            rec.actual_value_rating = _clean_rating(rec.actual_value_rating)
+            rec.rating = _clean_rating(rec.rating)
             records.append(rec)
         return cls(records=records)
 
     def save(self, path: str | Path = LOG_PATH) -> None:
-        Path(path).write_text(
-            json.dumps([asdict(r) for r in self.records], indent=2),
-            encoding="utf-8",
-        )
+        out = {
+            "schemaVersion": SCHEMA_VERSION,
+            "records": [
+                {
+                    "eventId": r.event_id,
+                    "eventName": r.event_name,
+                    "orgName": r.org_name,
+                    "isoDate": r.date_str,
+                    "topicTag": r.topic_tag,
+                    "rating": r.rating,
+                }
+                for r in self.records
+            ],
+        }
+        Path(path).write_text(json.dumps(out, indent=2), encoding="utf-8")
 
     # ---- logging -----------------------------------------------------------
-    def _has_record(self, event_name: str, iso_date: str) -> bool:
+    def _has_record(self, event_name: str, iso_date: str, event_id: str = "") -> bool:
         key = norm_key(event_name)
-        return any(norm_key(r.event_name) == key and r.date_str == iso_date for r in self.records)
+        return any(
+            (event_id and r.event_id == event_id)
+            or (norm_key(r.event_name) == key and r.date_str == iso_date)
+            for r in self.records
+        )
 
-    def log_attended(
-        self,
-        event: EventCandidate,
-        rating: Optional[int] = None,
-        notes: str = "",
-    ) -> bool:
+    def log_attended(self, event: EventCandidate, rating: Optional[int] = None) -> bool:
         """Logs one attended event. Returns False (and logs nothing) if it is already in the log."""
-        if self._has_record(event.name, event.iso_date):
+        if self._has_record(event.name, event.iso_date, event.stable_id):
             return False
         self.records.append(
             PastAttendanceRecord(
                 event_name=event.name,
                 org_name=event.org_name,
                 date_str=event.iso_date,
-                exclusivity_tier=event.exclusivity.name,
+                event_id=event.stable_id,
                 topic_tag=event.topic_tag.strip().lower(),
-                actual_value_rating=_clean_rating(rating),
-                notes=notes,
+                rating=_clean_rating(rating),
             )
         )
         return True
 
-    def log_from_plan(self, plan: WeeklyPlan, rating: Optional[int] = None,
-                      notes: str = "Auto-logged from WeeklyPlan") -> int:
+    def log_from_plan(self, plan: WeeklyPlan, rating: Optional[int] = None) -> int:
         """Logs every LOCKED event in a plan as attended. Returns how many were newly added."""
-        return sum(
-            1 for item in plan.locked
-            if self.log_attended(item.event, rating=rating, notes=notes)
-        )
+        return sum(1 for item in plan.locked if self.log_attended(item.event, rating=rating))
 
-    def update_rating(self, event_name: str, new_rating: Optional[int],
-                      iso_date: Optional[str] = None, notes: str = "") -> bool:
+    def update_rating(self, event_name: str, new_rating: Optional[int], iso_date: Optional[str] = None) -> bool:
         """Sets the 1-5 rating (or None to clear it). Matches on normalized name, optionally date."""
         key = norm_key(event_name)
         for rec in reversed(self.records):
             if norm_key(rec.event_name) == key and (iso_date is None or rec.date_str == iso_date):
-                rec.actual_value_rating = _clean_rating(new_rating)
-                if notes:
-                    rec.notes = notes
+                rec.rating = _clean_rating(new_rating)
                 return True
         return False
 
@@ -373,11 +390,11 @@ class AttendanceHistory:
         ref = parse_flexible_date(ref_date_str)
         ratings = []
         for r in self.records:
-            if norm_key(r.org_name) != target or r.actual_value_rating is None:
+            if norm_key(r.org_name) != target or r.rating is None:
                 continue
             age = (ref - parse_flexible_date(r.date_str)).days
             if 0 <= age <= RATING_WINDOW_DAYS:
-                ratings.append(r.actual_value_rating)
+                ratings.append(r.rating)
         if not ratings:
             return 0, None
         avg = sum(ratings) / len(ratings)
@@ -399,8 +416,8 @@ class AttendanceHistory:
             key = norm_key(r.org_name)
             g = groups.setdefault(key, {"display_name": r.org_name, "visits": 0, "ratings": []})
             g["visits"] += 1
-            if r.actual_value_rating is not None:
-                g["ratings"].append(r.actual_value_rating)
+            if r.rating is not None:
+                g["ratings"].append(r.rating)
         out = {}
         for g in sorted(groups.values(), key=lambda g: g["visits"], reverse=True):
             ratings = g["ratings"]
@@ -410,7 +427,6 @@ class AttendanceHistory:
                 "avg_roi_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
             }
         return out
-
 
 def score_single_event(
     event: EventCandidate,
@@ -760,12 +776,12 @@ def candidate_from_text(
 
 def _demo_seed_records() -> list[PastAttendanceRecord]:
     return [
-        PastAttendanceRecord("AI Build Club Oct Salon", "AI Build Club", "2026-10-14",
-                             "TIER_2_UNLISTED_MEMBER_DROP", "ai-agents", 5),
-        PastAttendanceRecord("AI Build Club Nov Demo", "AI Build Club", "2026-11-04",
-                             "TIER_2_UNLISTED_MEMBER_DROP", "ai-agents", 5),
-        PastAttendanceRecord("AI Build Club Nov Workshop", "AI Build Club", "2026-11-18",
-                             "TIER_2_UNLISTED_MEMBER_DROP", "ai-agents", 4),
+        PastAttendanceRecord(event_name="AI Build Club Oct Salon", org_name="AI Build Club",
+                             date_str="2026-10-14", topic_tag="ai-agents", rating=5),
+        PastAttendanceRecord(event_name="AI Build Club Nov Demo", org_name="AI Build Club",
+                             date_str="2026-11-04", topic_tag="ai-agents", rating=5),
+        PastAttendanceRecord(event_name="AI Build Club Nov Workshop", org_name="AI Build Club",
+                             date_str="2026-11-18", topic_tag="ai-agents", rating=4),
     ]
 
 
@@ -845,8 +861,7 @@ def main() -> None:
     _print_plans(optimize_schedule(candidates, max_events_per_week=2, history=history))
 
     # Rate the event that was actually logged after going, then the org's learned ROI shifts.
-    rated = history.update_rating("US-Sweden Dual-Use & Deep Tech Forum", 5, iso_date="2026-12-09",
-                                  notes="Met two dual-use seed founders.")
+    rated = history.update_rating("US-Sweden Dual-Use & Deep Tech Forum", 5, iso_date="2026-12-09")
     print(f"\nRated US-Sweden event: {rated}")
 
     duel = compare_two(candidates[0], candidates[1], history=history)

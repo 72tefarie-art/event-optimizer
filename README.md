@@ -55,7 +55,7 @@ Record shapes, as stored in the browser and in backup files:
 
 ```mermaid
 erDiagram
-    QUEUE_EVENT ||--o| ATTENDANCE_RECORD : "logged as (same name + date)"
+    QUEUE_EVENT ||--o| ATTENDANCE_RECORD : "logged as (by eventId)"
     BACKUP ||--o{ QUEUE_EVENT : contains
     BACKUP ||--o{ ATTENDANCE_RECORD : contains
 
@@ -73,6 +73,7 @@ erDiagram
     }
     ATTENDANCE_RECORD {
         string id
+        string eventId "queue event ID; older records have none"
         string eventName
         string orgName
         string isoDate
@@ -84,7 +85,7 @@ erDiagram
     }
 ```
 
-The Python engine uses the same fields under snake_case names: `EventCandidate` (`org_name`, `date_str`, `exclusivity`, `field_confidence`, `confirmed`) and `PastAttendanceRecord` (`event_name`, `org_name`, `date_str`, `topic_tag`, `actual_value_rating`), saved to `attendance_log.json`.
+The Python engine reads and writes the same keys (`eventId`, `eventName`, `orgName`, `isoDate`, `topicTag`, `rating`) in `attendance_log.json`. Inside Python they're snake_case fields on `PastAttendanceRecord`, and `EventCandidate.stable_id` gives the ID. Both files carry `schemaVersion: 2`. Older files (a bare list, or the earlier Python key names) still load.
 
 ## Run the Python demo
 

@@ -228,6 +228,11 @@ function isSameEventRecord(rec, eventName, isoDate) {
   return normKey(rec.eventName) === normKey(eventName) && rec.isoDate === isoDate;
 }
 
+// A queued event counts as logged if its ID was stored, or if an older record matches by name and date.
+function isLogged(ev) {
+  return historyLog.some(r => (r.eventId && r.eventId === ev.id) || isSameEventRecord(r, ev.name, ev.isoDate));
+}
+
 // --- Review layer: confidence per extracted field, probability from score ---
 const REVIEW_CONFIDENCE = 0.7;   // fields below this need a look
 const CLOSE_CALL_POINTS = 5;     // top-3 scores this close are flagged
@@ -663,7 +668,7 @@ function runSchedule() {
 
   lastPlans = Object.keys(byWeek).sort().map(wk => optimizeSingleWeek(wk, byWeek[wk]));
   const renderCard = (x, cls, isLocked) => {
-    const alreadyLogged = historyLog.some(r => isSameEventRecord(r, x.ev.name, x.ev.isoDate));
+    const alreadyLogged = isLogged(x.ev);
     return `
     <div class="card ${cls}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
@@ -836,12 +841,13 @@ function saveHistory() {
 function logEventFromQueue(id) {
   const ev = queue.find(e => e.id === id);
   if (!ev) return;
-  if (historyLog.some(r => isSameEventRecord(r, ev.name, ev.isoDate))) {
+  if (isLogged(ev)) {
     toast(`"${ev.name}" is already in your attendance log`, true);
     return;
   }
   historyLog.unshift({
     id: String(Date.now()),
+    eventId: ev.id,
     eventName: ev.name,
     orgName: ev.orgName,
     isoDate: ev.isoDate,
@@ -937,7 +943,7 @@ function renderHistory() {
 }
 
 function exportBackup() {
-  const blob = new Blob([JSON.stringify({ version: '6.3', queue, historyLog }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ version: '6.3', schemaVersion: 2, queue, historyLog }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'tsegereda_event_optimizer_v6_3_backup.json';
