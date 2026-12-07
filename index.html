@@ -19,33 +19,21 @@
     * { box-sizing: border-box; }
     body {
       font-family: Georgia, "Times New Roman", serif; color: var(--ink);
-      background-color: var(--leopard);
-      background-image:
-        radial-gradient(ellipse 34px 22px at 22px 30px, var(--ink) 55%, transparent 60%),
-        radial-gradient(ellipse 22px 15px at 92px 84px, var(--ink) 55%, transparent 60%),
-        radial-gradient(ellipse 30px 18px at 150px 26px, #8a5e38 55%, transparent 60%),
-        radial-gradient(ellipse 18px 12px at 58px 134px, var(--ink) 55%, transparent 60%),
-        radial-gradient(ellipse 26px 17px at 128px 150px, #8a5e38 55%, transparent 60%);
-      background-size: 180px 170px;
-      background-attachment: fixed;
-      max-width: 880px; margin: 1.75rem auto; padding: 0 1rem 4rem; line-height: 1.5;
+      background-color: #37250d; margin: 0; padding: 1.2rem 0; line-height: 1.5;
+    }
+    .stage {                                   /* your picture, shown at its own proportions */
+      position: relative; width: min(94vw, 640px); aspect-ratio: 736 / 1308; margin: 0 auto;
+      background: url("assets/clipboard-frame.jpg") center / 100% 100% no-repeat;
+    }
+    .paper {                                   /* the cream centre of the picture scrolls */
+      position: absolute; left: 19%; top: 22.5%; width: 62%; height: 49.5%;
+      overflow-y: auto; padding: 0.9rem 0.85rem 1.2rem; background: transparent;
+      scrollbar-width: thin; scrollbar-color: var(--plum) transparent;
     }
     header {
-      position: relative; display: flex; justify-content: space-between; align-items: baseline;
-      flex-wrap: wrap; gap: 0.5rem; margin: 1.6rem 0 1.1rem; padding: 1.4rem 1.6rem;
-      background: var(--paper); border: 3px double var(--plum); border-radius: 4px;
-      box-shadow: inset 0 0 0 8px var(--paper), inset 0 0 0 9px var(--plum), 0 8px 18px rgba(43,26,16,.4);
+      display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap;
+      gap: 0.5rem; margin: 0 0 0.7rem; padding: 0 0 0.6rem; border-bottom: 1px dotted var(--plum);
     }
-    header::before {                      /* metal clipboard clip */
-      content: ""; position: absolute; top: -30px; left: 50%; transform: translateX(-50%);
-      width: 170px; height: 42px; border-radius: 8px 8px 4px 4px;
-      background: linear-gradient(#f7f7f7, #9d9d9d 40%, #e4e4e4 60%, #8c8c8c);
-      box-shadow: 0 3px 5px rgba(0,0,0,.4);
-    }
-    .deco { position: absolute; pointer-events: none; }
-    .deco-lily-tl { top: -22px; left: -26px; width: 64px; height: 64px; }
-    .deco-lily-br { bottom: -26px; right: -22px; width: 70px; height: 70px; }
-    .deco-lips { bottom: -26px; left: 14px; width: 80px; height: 54px; }
     h1 { font-size: 1.45rem; margin: 0; color: var(--plum); font-weight: normal; letter-spacing: 0.01em; }
     .sub { color: var(--ink-soft); font-size: 0.84rem; font-style: italic; }
     .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
@@ -86,13 +74,12 @@
     .stars button.on { background: var(--plum); color: var(--paper); }
     .toast { position: fixed; bottom: 1rem; right: 1rem; background: var(--plum); color: var(--paper); padding: 0.6rem 1rem; border-radius: 4px; font-weight: 700; font-size: 0.85rem; display: none; z-index: 99; box-shadow: 0 4px 10px rgba(43,26,16,.4); }
     .toast.err { background: var(--ink); color: var(--paper); }
+    @media (max-width: 600px) { .stage { width: 98vw; } .paper { padding: 0.6rem; } h1 { font-size: 1.1rem; } }
   </style>
 </head>
 <body>
+<div class="stage"><div class="paper">
   <header>
-    <span class="deco deco-lily-tl"><svg viewBox="0 0 60 60" width="100%" height="100%"><g fill="#F4E6CF" stroke="#6E1B2E" stroke-width="1.3"><g transform="rotate(0 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(72 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(144 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(216 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(288 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g></g><circle cx="30" cy="30" r="5" fill="#6E1B2E"/><circle cx="30" cy="30" r="2" fill="#F4E6CF"/></svg></span>
-    <span class="deco deco-lily-br"><svg viewBox="0 0 60 60" width="100%" height="100%"><g fill="#F4E6CF" stroke="#6E1B2E" stroke-width="1.3"><g transform="rotate(0 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(72 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(144 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(216 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(288 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g></g><circle cx="30" cy="30" r="5" fill="#6E1B2E"/><circle cx="30" cy="30" r="2" fill="#F4E6CF"/></svg></span>
-    <span class="deco deco-lips"><svg viewBox="0 0 80 54" width="100%" height="100%"><path d="M3 22 Q14 2 30 11 Q40 3 50 11 Q68 2 77 22 Q60 52 40 42 Q20 52 3 22Z" fill="#6E1B2E"/><path d="M12 24 Q40 34 68 24" stroke="#2B1A10" stroke-width="1.5" fill="none"/></svg></span>
     <div>
       <h1>@Tsegereda — Event Optimizer v6.3</h1>
       <div class="sub">ISO Multi-Week Grouping • Org Saturation • Topic Fatigue • 12-Mo ROI Learning</div>
@@ -233,6 +220,7 @@
 
   <div id="toast" class="toast"></div>
 
+</div></div>
 <script>
 const STORAGE_Q = 'tsegereda_queue_v62';
 const STORAGE_H = 'tsegereda_history_v62';
