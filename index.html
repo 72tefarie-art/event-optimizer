@@ -156,9 +156,21 @@
     .crew-card.on { background: var(--paper); border-color: var(--plum); box-shadow: 0 0 0 3px var(--gold), 2px 2px 0 var(--ink); }
     .crew-card.on .stat::before { content: "● "; color: var(--plum); }
     .crew-card.idle .stat { color: var(--ink-soft); font-weight: normal; font-style: italic; }
+    .crew-card { transition: background .2s ease, transform .2s ease; }
+    .crew-card.working { background: var(--gold); transform: translateX(10px); }
+    .floor-crew { display: none; }
+    @media (min-width: 1100px) {
+      .floor-crew { display: flex; flex-direction: column; gap: 0.55rem; position: fixed; top: 50%; right: 2.2vw;
+        transform: translateY(-50%); width: 215px; z-index: 5; background: var(--hud-dark); border: 2px solid var(--ink);
+        border-radius: 8px; padding: 0.75rem; box-shadow: 5px 5px 0 var(--plum); }
+      .floor-crew .crew-card { margin: 0; }
+    }
+    .floor-title { font-family: "Courier New", Courier, monospace; color: var(--gold); text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.08em; text-align: left; }
+    .floor-title::before { content: "● "; color: #7fd47f; }
   </style>
 </head>
 <body>
+<aside id="floorCrew" class="floor-crew" aria-label="Team on the floor"></aside>
 <div class="stage"><div class="paper">
   <header>
     <div>
@@ -944,6 +956,7 @@ function optimizeSingleWeek(weekLabel, weekEvents) {
 
 function runSchedule() {
   if (!queue.length) { toast('Add at least one event first', true); return; }
+  playCrewRun();
   const byWeek = {};
   queue.forEach(ev => {
     const wk = getISOWeekKey(ev.isoDate);
@@ -1083,6 +1096,7 @@ function runAgent() {
   runSchedule();
 
   renderAgentSummary();
+  playCrewRun();
   toast(`Agent read ${queue.length} invite${queue.length === 1 ? '' : 's'}`);
 }
 
@@ -1116,6 +1130,13 @@ function renderGameBar() {
     { face: '📔', name: 'Diary', job: 'logs your choices', stat: `${decisionLog.length} logged` },
     { face: '✍️', name: 'Storyteller', job: 'writes the reasons', stat: active ? 'reasons ready' : 'standing by' },
   ];
+  const cardHtml = c => `
+        <div class="crew-card ${active ? 'on' : 'idle'}">
+          <div class="face">${c.face}</div>
+          <div class="name">${c.name}</div>
+          <div class="job">${c.job}</div>
+          <div class="stat">${c.stat}</div>
+        </div>`;
   el.innerHTML = `
     <div class="hud">
       <div class="hud-top">
@@ -1125,14 +1146,20 @@ function renderGameBar() {
       <div class="hud-bar" aria-label="${into} of 100 XP to next level"><div class="hud-fill" style="width:${into}%;"></div></div>
       <div class="hud-note">${100 - into} XP to Level ${level + 1} <span class="hud-cursor"></span></div>
       <div class="hud-note">+10 XP per decision · +20 per attended event · +5 per rating</div>
-      <div class="crew">${crew.map(c => `
-        <div class="crew-card ${active ? 'on' : 'idle'}">
-          <div class="face">${c.face}</div>
-          <div class="name">${c.name}</div>
-          <div class="job">${c.job}</div>
-          <div class="stat">${c.stat}</div>
-        </div>`).join('')}</div>
+      <div class="crew">${crew.map(cardHtml).join('')}</div>
     </div>`;
+  const floor = document.getElementById('floorCrew');
+  if (floor) floor.innerHTML = `<div class="floor-title">Team on the floor</div>` + crew.map(cardHtml).join('');
+}
+
+// Walk the team across the floor, one agent at a time, so a run is visible.
+function playCrewRun() {
+  const cards = [...document.querySelectorAll('#floorCrew .crew-card')];
+  cards.forEach((c, i) => {
+    setTimeout(() => c.classList.add('working'), i * 600);
+    setTimeout(() => c.classList.remove('working'), i * 600 + 800);
+  });
+  setTimeout(() => renderGameBar(), cards.length * 600 + 800);
 }
 
 // --- Self-updating attendance: ask once after an event date passes, and feed the answer back in ---

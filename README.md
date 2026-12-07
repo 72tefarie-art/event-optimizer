@@ -99,6 +99,10 @@ When it stops, you choose **Approve: go**, **Hold**, or **Skip**, and you can ad
 
 The Python engine doesn't have this approval step yet.
 
+### Watch the team work (browser app)
+
+On a desktop-width screen (1100px and wider), a **Team on the floor** dock sits to the right of the clipboard with all seven agents. When you run the team or the schedule, each agent lights up and moves in turn, and its card shows its live status. On smaller screens the same crew appears inside the level bar instead.
+
 ### It keeps itself up to date (browser app)
 
 You only need the agent box. The single-event form is tucked under "Add one event by hand" for the rare case you want it.
