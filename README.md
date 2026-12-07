@@ -42,8 +42,8 @@ flowchart LR
     B --> C[(Queue<br/>localStorage)]
     C --> D[optimizeSingleWeek]
     D --> E{Locked?}
-    E -- yes --> F[Review flags + likelihood]
-    E -- no --> G[Evicted or filtered]
+    E -- yes --> F[Likelihood + review flags]
+    E -- no --> G[Evicted or filtered, review flags still shown]
     F --> H[Mark Attended]
     H --> I[(Attendance log<br/>localStorage)]
     I --> J[Rate 1-5 stars]
@@ -82,6 +82,7 @@ erDiagram
     }
     BACKUP {
         string version
+        int schemaVersion "2"
     }
 ```
 
