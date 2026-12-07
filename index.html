@@ -44,12 +44,14 @@
     .badge { font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 4px; background: #21262d; margin-right: 0.4rem; }
     .tag { font-size: 0.74rem; padding: 0.12rem 0.45rem; border-radius: 99px; background: #1f2937; color: var(--accent); margin-left: 0.35rem; }
     .reasons { margin: 0.45rem 0 0 1.1rem; padding: 0; color: var(--muted); font-size: 0.82rem; }
+    .blurb-box { margin-top: 0.75rem; padding: 0.6rem 0.75rem; background: var(--card-alt); border: 1px dashed var(--border); border-radius: 6px; font-size: 0.83rem; display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .blurb-text { color: #c9d1d9; flex: 1; min-width: 220px; }
     h2 { font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 1.5rem 0 0.65rem; }
     .week-banner { background: #1c2128; border: 1px solid var(--border); padding: 0.55rem 0.85rem; border-radius: 6px; font-weight: 700; color: var(--accent); margin: 1.5rem 0 0.75rem; }
     .duel-box { border: 1px solid var(--purple); background: #161b22; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
     .stars button { background: #21262d; color: var(--muted); padding: 0.2rem 0.45rem; margin-left: 2px; font-size: 0.78rem; }
     .stars button.on { background: var(--yellow); color: #0d1117; }
-    .toast { position: fixed; bottom: 1rem; right: 1rem; background: var(--green); color: #0d1117; padding: 0.6rem 1rem; border-radius: 6px; font-weight: 600; font-size: 0.85rem; display: none; }
+    .toast { position: fixed; bottom: 1rem; right: 1rem; background: var(--green); color: #0d1117; padding: 0.6rem 1rem; border-radius: 6px; font-weight: 600; font-size: 0.85rem; display: none; z-index: 99; }
   </style>
 </head>
 <body>
@@ -80,7 +82,7 @@
           <input type="text" id="orgInput" placeholder="Auto-detected or e.g. AI Build Club" />
         </div>
         <div>
-          <span class="field-label">Topic Tag (30d Fatigue Tracking)</span>
+          <span class="field-label">Topic Tag (30d Fatigue + RSVP Blurb)</span>
           <input type="text" id="topicInput" placeholder="e.g. ai-agents, defense-tech, salon" />
         </div>
         <div>
@@ -199,9 +201,9 @@ const STORAGE_H = 'tsegereda_history_v62';
 let queue = JSON.parse(localStorage.getItem(STORAGE_Q) || '[]');
 let historyLog = JSON.parse(localStorage.getItem(STORAGE_H) || '[]');
 let lastPlans = [];
+const blurbVariantIndex = {};
 
 const MONTHS = { jan:1, january:1, feb:2, february:2, mar:3, march:3, apr:4, april:4, may:5, jun:6, june:6, jul:7, july:7, aug:8, august:8, sep:9, sept:9, september:9, oct:10, october:10, nov:11, november:11, dec:12, december:12 };
-const DAYS = { sun:0, sunday:0, mon:1, monday:1, tue:2, tuesday:2, wed:3, wednesday:3, thu:4, thursday:4, fri:5, friday:5, sat:6, saturday:6 };
 
 function toast(msg) {
   const el = document.getElementById('toast');
@@ -221,6 +223,53 @@ function switchTab(name, btn) {
   document.getElementById('view-' + name).classList.add('active');
   if (name === 'compare') populateCompareSelects();
   if (name === 'history') renderHistory();
+}
+
+// --- Tailored 1-Sentence Luma RSVP Blurb Generator ---
+function buildLumaBlurb(ev, variant = 0) {
+  const rawTopic = (ev.topicTag || '').replace(/[-_]+/g, ' ').trim();
+  const cleanTitle = ev.name.replace(/^[^:]+:\s*/, '').trim();
+  const focus = rawTopic || cleanTitle || 'applied AI and frontier tech';
+  const lowerAll = `${ev.name} ${ev.topicTag} ${ev.macro}`.toLowerCase();
+
+  const isDefense = /\b(defense|dual-use|dual use|national security|deep tech|gov|federal)\b/.test(lowerAll);
+  const isVenture = /\b(vc|venture|founder|pitch|seed|angel|investor|fund)\b/.test(lowerAll);
+  const isAgents = /\b(agent|llm|ai|ml|build|demo|hackathon|eval)\b/.test(lowerAll);
+
+  let domainAngle = `shipping applied AI products and tracking early-stage ${focus} teams across the DMV`;
+  if (isDefense) {
+    domainAngle = `building applied AI systems and scouting dual-use / deep-tech founders in DC around ${focus}`;
+  } else if (isVenture) {
+    domainAngle = `backing and profiling early-stage AI builders in DC with a focus on ${focus}`;
+  } else if (isAgents) {
+    domainAngle = `building agentic AI workflows and scouting technical founders working on ${focus}`;
+  }
+
+  const templates = [
+    `AI Builder & Venture Scout in DC—currently ${domainAngle}, and excited to connect with operators and founders in the room.`,
+    `Building applied AI tools and scouting pre-seed/seed founders in the DMV; looking forward to comparing notes on ${focus} with fellow builders.`,
+    `DC-based AI Builder & Venture Scout writing on frontier ecosystems—keen to join the ${focus} conversation and meet technical teams shipping in this space.`
+  ];
+  return templates[variant % templates.length];
+}
+
+function generateAndCopyBlurb(id, cycle = false) {
+  const ev = queue.find(e => e.id === id);
+  if (!ev) return;
+  if (cycle) {
+    blurbVariantIndex[id] = ((blurbVariantIndex[id] || 0) + 1) % 3;
+  } else if (blurbVariantIndex[id] === undefined) {
+    blurbVariantIndex[id] = 0;
+  }
+  const blurb = buildLumaBlurb(ev, blurbVariantIndex[id]);
+  const box = document.getElementById(`blurb-box-${id}`);
+  const txt = document.getElementById(`blurb-text-${id}`);
+  if (box && txt) {
+    txt.textContent = blurb;
+    box.style.display = 'flex';
+  }
+  navigator.clipboard.writeText(blurb);
+  toast(cycle ? 'Switched angle & copied Luma RSVP blurb' : 'Luma RSVP blurb copied to clipboard');
 }
 
 // --- ISO Week & Date Helpers ---
@@ -247,7 +296,6 @@ function parseLumaText(raw) {
   const skip = ['explore', 'sign in', 'create event', 'discover', 'luma', 'hosted by'];
   const name = lines.find(l => l.length > 4 && !skip.includes(l.toLowerCase())) || 'Untitled Event';
 
-  // Detect Host / Org
   let orgName = document.getElementById('orgInput').value.trim();
   if (!orgName) {
     const hostedIdx = lines.findIndex(l => /^hosted by$/i.test(l));
@@ -258,7 +306,6 @@ function parseLumaText(raw) {
     }
   }
 
-  // Detect Date -> ISO YYYY-MM-DD
   let isoDate = document.getElementById('dateOverride').value;
   if (!isoDate) {
     const now = new Date();
@@ -276,10 +323,9 @@ function parseLumaText(raw) {
 
   const parsedDt = new Date(isoDate + 'T12:00:00');
   const month = parsedDt.getMonth() + 1;
-  const jsDay = parsedDt.getDay(); // 0=Sun..6=Sat
-  const dayIndex = jsDay === 0 ? 6 : jsDay - 1; // 0=Mon..6=Sun
+  const jsDay = parsedDt.getDay();
+  const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
 
-  // Time & Duration
   let startHour = 18;
   let duration = 2.5;
   const timeMatch = raw.match(/(\d{1,2}):(\d{2})\s*(AM|PM)\s*(?:-|–|to)\s*(\d{1,2}):(\d{2})\s*(AM|PM)/i);
@@ -297,7 +343,6 @@ function parseLumaText(raw) {
   const timeSlot = startHour < 12 ? 'morning' : (startHour < 17 ? 'afternoon' : 'evening');
   const season = [12,1,2].includes(month) ? 'winter' : ([3,4,5].includes(month) ? 'spring' : ([6,7,8].includes(month) ? 'summer' : 'fall'));
 
-  // Exclusivity Tier
   const override = document.getElementById('tierSelect').value;
   let exclusivity = 0;
   if (override !== 'AUTO') exclusivity = parseInt(override, 10);
@@ -306,7 +351,6 @@ function parseLumaText(raw) {
   else if (lower.includes('approval required') || lower.includes('request to join')) exclusivity = 20;
   else if (lower.includes('summit') || lower.includes('conference')) exclusivity = 10;
 
-  // Macro Window
   let macro = 'Regular Cadence';
   if (lower.includes('deep tech week')) macro = 'DC / DMV Deep Tech Week';
   else if (lower.includes('startup & tech week') || lower.includes('startup and tech week') || lower.includes('dc tech week')) macro = 'DC Startup & Tech Week';
@@ -394,7 +438,6 @@ function scoreSingleEvent(ev) {
   if (ev.tightFormat) { score += 20; reasons.push(`Tight format & timing (${ev.duration}h in ${ev.season}): +20 pts`); }
   if (ev.macro !== 'Regular Cadence' && ev.isDifferent) { score += 10; reasons.push(`Differentiated ${ev.macro} catalyst: +10 pts`); }
 
-  // Org Saturation & Fresh Discovery
   if (recentOrgVisits > 2 && isNotTier1 && isNotFinale) {
     score -= 20;
     reasons.push(`Org Saturation Warning: attended ${ev.orgName} ${recentOrgVisits}x in last 90d (max 2): -20 pts`);
@@ -403,7 +446,6 @@ function scoreSingleEvent(ev) {
     reasons.push(`Fresh Org Discovery (0 visits to ${ev.orgName} in 90d): +5 pts`);
   }
 
-  // Topic Fatigue (30d)
   if (ev.topicTag) {
     const topicHits = getRecentTopicCount(ev.topicTag, ev.isoDate, 30);
     if (topicHits >= 2 && isNotTier1) {
@@ -412,7 +454,6 @@ function scoreSingleEvent(ev) {
     }
   }
 
-  // Learned Org ROI
   const learned = getLearnedOrgDelta(ev.orgName);
   if (learned.delta !== 0) {
     score += learned.delta;
@@ -491,7 +532,7 @@ function runSchedule() {
   });
 
   lastPlans = Object.keys(byWeek).sort().map(wk => optimizeSingleWeek(wk, byWeek[wk]));
-  const renderCard = (x, cls, allowLog) => `
+  const renderCard = (x, cls, isLocked) => `
     <div class="card ${cls}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
         <div>
@@ -501,9 +542,21 @@ function runSchedule() {
           ${x.ev.topicTag ? `<span class="tag">#${esc(x.ev.topicTag)}</span>` : ''}
           <span style="color:var(--muted);font-size:0.83rem;"> • ${x.ev.isoDate} (${x.ev.timeSlot})</span>
         </div>
-        ${allowLog ? `<button class="btn-ghost btn-sm" onclick="logEventFromQueue('${x.ev.id}')">+ Mark Attended</button>` : ''}
+        ${isLocked ? `
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+            <button class="btn-primary btn-sm" onclick="generateAndCopyBlurb('${x.ev.id}', false)">Generate Luma RSVP Blurb</button>
+            <button class="btn-ghost btn-sm" onclick="logEventFromQueue('${x.ev.id}')">+ Mark Attended</button>
+          </div>` : ''}
       </div>
       <ul class="reasons">${x.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+      ${isLocked ? `
+        <div id="blurb-box-${x.ev.id}" class="blurb-box" style="display:none;">
+          <div id="blurb-text-${x.ev.id}" class="blurb-text"></div>
+          <div style="display:flex;gap:0.35rem;">
+            <button class="btn-ghost btn-sm" onclick="generateAndCopyBlurb('${x.ev.id}', true)">↻ New Angle</button>
+            <button class="btn-run btn-sm" onclick="generateAndCopyBlurb('${x.ev.id}', false)">Copy</button>
+          </div>
+        </div>` : ''}
     </div>`;
 
   document.getElementById('results').innerHTML = lastPlans.map(p => `
