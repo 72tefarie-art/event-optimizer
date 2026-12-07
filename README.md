@@ -1,101 +1,65 @@
-# Event Optimizer (v6.3)
+# Event Optimizer
 
-**Links:** [Live app](https://72tefarie-art.github.io/event-optimizer/)
+**Live app:** https://72tefarie-art.github.io/event-optimizer/
 
-A tool that scores, ranks, and schedules event invites. It ships in two parts that follow the same rules:
+Event Optimizer helps you decide which event invitations to accept. You paste in an invite, and the tool scores it using rules you choose, builds a week-by-week plan, and records how each event went so future scores improve.
 
-- `event_optimizer_v6_3.py`: the Python engine and a demo.
-- `legacy/event_optimizer_v6_1.py`: the original v6.1 engine, kept for reference only. It is not in sync with the current rules.
-- `index.html`: a single-file browser app. It runs entirely in the browser and stores data in localStorage.
+## Who it's for
 
-## Python engine
+Anyone who receives more invitations than they can attend and wants a consistent way to choose between them.
 
-- **Weekly scheduling** (`optimize_schedule`): groups events by ISO week (Mon–Sun), gives each week its own 2-event cap, resolves same-slot collisions, and avoids back-to-back evenings (except Tier 1 private invites).
-- **Org saturation**: penalizes an org you've attended 3+ times in the last 90 days (-20 pts), except Tier 1 private invites and End-of-Year Finales. The event being scored is excluded from its own count.
-- **Topic fatigue**: penalizes a topic tag you've attended 2+ times in the last 30 days (-10 pts).
-- **Learned org ROI** (`learned_org_adjustment`): uses only rated events from the 365 days before the event date. Averages of 4.5+ add 10 pts, 3.8+ add 5 pts, 2.7 or below subtracts 5 pts, and 2.2 or below subtracts 10 pts.
-- **Head-to-head** (`compare_two`): picks a winner between two events and gives a written verdict.
-- **Likelihood**: each score maps to a probability with a logistic curve centred on 70 (70 → 50%, 85 → ~87%, 55 → ~13%).
-- **Review flags** (`uncertain_reasons`, `confirm_event`): each event records how sure the parser was about its tier, macro window, happy-hour wording, date, time, and host. A field with confidence below 0.7 gets a "Review" flag. So does any event that ends up within 5 points of another top-three contender. `confirm_event` marks an event as checked and can correct its tier.
-- **Building from text** (`candidate_from_text`): reads tier, macro window, and happy-hour wording from pasted invite text, and fills in the field confidence. Date, time, and host are passed in by you. Set `tier_override` to correct the tier yourself, which counts as certain.
-- **Attendance log** (`AttendanceHistory`): `load()` and `save()` read and write `attendance_log.json`. Logged events are unrated until you rate them. Org names match regardless of spaces or punctuation, so "National IQ" and "NationalIQ" are the same org.
+## How to use the app
 
-## Browser app (`index.html`)
+1. **Plan.** Paste the event page text, add a topic tag, and click **Optimize Schedule**. Each event gets a score and a likelihood percentage.
+2. **Review.** Events the parser was unsure about appear in **Review before deciding**. Correct the tier if it's wrong, then click **Confirm**.
+3. **Compare.** Pick two events to see their score breakdowns side by side.
+4. **Track.** After you attend, click **+ Mark Attended** and rate the event from 1 to 5 stars. Ratings adjust future scores for that organization.
+5. **Back up.** Use **Export JSON** and **Import JSON** to save your data or move it to another browser.
 
-Open the file in a browser, or host it with GitHub Pages.
+Your data is stored in the browser you use (localStorage). It stays on that browser and does not sync across devices.
 
-**Note on review flags:** the parser reads phrases from the event text. When the host line or a phrase is missing, it falls back to a default and flags the event for review. Many normal events will be flagged for that reason. This is deliberate: it's better to check than to trust a guess.
+## How the scoring works
+
+- **Priority tier:** each event starts with points based on how important it is to you. Bonuses apply for qualities you choose to reward, such as format and timing.
+- **Organization limit:** an organization you've attended 3 or more times in the last 90 days loses 20 points. Tier 1 private invites and End-of-Year Finales are exempt, and an event is never counted against itself.
+- **Topic limit:** a topic you've attended 2 or more times in the last 30 days loses 10 points.
+- **Learned from your ratings:** for each organization, the average of your ratings over the past 365 days adjusts the score. An average of 4.5 or higher adds 10 points, 3.8 or higher adds 5, 2.7 or lower subtracts 5, and 2.2 or lower subtracts 10.
+- **Cut-off:** events scoring below 55 are rejected.
+- **Weekly plan:** each ISO week (Monday to Sunday) gets at most two locked events. The planner avoids two events in the same time slot and avoids back-to-back evenings, except for Tier 1 private invites.
+- **Likelihood:** each score maps to a percentage using a fixed curve centred on 70 (70 is about 50%, 85 is about 87%, and 55 is about 13%).
+
+## Checking its own guesses
+
+The parser reads phrases from the invite text and makes an estimate for each field. Exact matches count as fully certain, loose matches are less certain, and missing fields fall back to a default. Any field below 0.7 confidence is flagged. So is any event that scores within 5 points of another top-three choice. Flagged events appear in the review panel, so you can check them before deciding.
 
 ![Planner inside the clipboard frame](assets/screenshot.png)
 
-1. **Plan**: paste Luma event page text, add a topic tag, and click Optimize Schedule. Use Generate Luma RSVP Blurb on a locked event to copy a registration blurb. Each card shows a likelihood percentage. Events that need a look appear in a "Review before deciding" panel at the top: correct the tier if it's wrong, then click Confirm.
-2. **Compare**: pick two queued events to see both score breakdowns side by side.
-3. **Track**: click + Mark Attended on a locked event, then tap 1★–5★ to rate it. Ratings feed the learned org ROI.
+## Files
 
-Use Export JSON and Import JSON to back up or move your data. localStorage is per browser and per site, so data doesn't sync between devices.
+- `index.html`: the browser app. It runs entirely in your browser.
+- `event_optimizer_v6_3.py`: the Python version of the same rules, with a demo.
+- `legacy/event_optimizer_v6_1.py`: the earlier version, kept for reference only. It does not match the current rules.
+- `assets/`: images used by the app and this page.
 
-## Data flow
+## Running it
 
-How an invite moves through the browser app:
+**In the browser:** open `index.html`, or visit the live app above.
 
-```mermaid
-flowchart LR
-    A[Paste Luma text] --> B[parseLumaText]
-    B --> C[(Queue<br/>localStorage)]
-    C --> D[optimizeSingleWeek]
-    D --> E{Locked?}
-    E -- yes --> F[Likelihood + review flags]
-    E -- no --> G[Evicted or filtered, review flags still shown]
-    F --> H[Mark Attended]
-    H --> I[(Attendance log<br/>localStorage)]
-    I --> J[Rate 1-5 stars]
-    J --> K[Learned org ROI]
-    K --> D
-```
-
-Record shapes, as stored in the browser and in backup files:
-
-```mermaid
-erDiagram
-    QUEUE_EVENT ||--o| ATTENDANCE_RECORD : "logged as (by eventId)"
-    BACKUP ||--o{ QUEUE_EVENT : contains
-    BACKUP ||--o{ ATTENDANCE_RECORD : contains
-
-    QUEUE_EVENT {
-        string id
-        string name
-        string orgName
-        string topicTag
-        string isoDate
-        int exclusivity "0, 10, 20, 30 or 40"
-        string macro
-        bool isHappyHour
-        object conf "confidence per field"
-        bool confirmed
-    }
-    ATTENDANCE_RECORD {
-        string id
-        string eventId "queue event ID; older records have none"
-        string eventName
-        string orgName
-        string isoDate
-        string topicTag
-        int rating "null or 1-5"
-    }
-    BACKUP {
-        string version
-        int schemaVersion "2"
-    }
-```
-
-The Python engine reads and writes the same record keys as the browser app (`eventId`, `eventName`, `orgName`, `isoDate`, `topicTag`, `rating`) in `attendance_log.json`. In Python these are snake_case fields on `PastAttendanceRecord`, and `EventCandidate.stable_id` supplies the ID. `attendance_log.json` and browser backups carry `schemaVersion: 2`; the browser's localStorage does not. Older files (a bare list, or the earlier Python key names) still load. Python IDs are derived from name and date, so they won't equal browser queue IDs. The browser falls back to name and date for those records, so they still match.
-
-## Run the Python demo
+**In Python (3.10 or newer):**
 
 ```bash
 python3 event_optimizer_v6_3.py
 ```
 
-The demo writes to `attendance_log.demo.json`, so it never touches your real `attendance_log.json`. That file is git-ignored.
+The demo writes to `attendance_log.demo.json`, so it never touches your real `attendance_log.json`. The real file is git-ignored.
 
-Requires Python 3.10+ (uses `X | Y` type unions and `list[...]` generics).
+## Data format
+
+The browser app and the Python version use the same record fields: `eventId`, `eventName`, `orgName`, `isoDate`, `topicTag`, and `rating`. Backup files and `attendance_log.json` include `schemaVersion: 2`. The browser's localStorage does not. Older files still load. Python event IDs come from the name and date, so they won't match the browser's IDs. The browser matches those records by name and date instead.
+
+## Limitations
+
+- The scores reflect the rules you set. They do not measure how good an event actually is.
+- The percentages come from a fixed formula. They have not yet been checked against real outcomes.
+- The parser works on pasted text, so it may miss details on event pages with unusual layouts.
+- Data lives in one browser. Use Export JSON to keep a copy.
