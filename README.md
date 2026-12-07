@@ -48,9 +48,9 @@ A separate 0–100 check for the practical side of an invite. It does not change
 | Group size | 5 | 100+ attendees 8, 20–99 6, under 20 4, not shown 5 |
 | Goal fit | 10 | Your judgment against your current goal, 0–10 |
 
-`rubric_score(EventLogistics(...))` returns the total, a band, and the points from each criterion. The browser app doesn't have this rubric yet.
+`rubric_score(EventLogistics(...))` returns the total, a band, and the points from each criterion. The browser app uses the same rubric.
 
-### Go / no-go decision (Python engine)
+### Go / no-go decision (Python engine and browser app)
 
 `decide(evaluation, logistics)` combines the value score (60%) and the logistics score (40%) into one 0–100 number, then gives a verdict:
 
@@ -61,6 +61,12 @@ A separate 0–100 check for the practical side of an invite. It does not change
 | 0–49 | SKIP | Not worth your time |
 
 Two gates override the number. A full event is **CANNOT REGISTER**, because only the waitlist is open. An event the value rules reject (for example, a hard conflict or the energy check) is **SKIP**.
+
+### How it decided (browser app)
+
+When you click **Optimize Schedule**, the **How it decided** panel walks through each queued event in three steps: **Read the invite** (what it found in the text and where it had to guess), **Score it** (every point and why), and **Decide** (the verdict, with a plain-English explanation).
+
+The parser reads the title from the line above the date, the organization from "Presented by," and seats, format, cost, prep, deliverable, and attendee count from the wording. Two things it can't read from the text: the **Target founders** box and the host and goal ratings. Those default to your checkbox choice or a neutral 5, so check them before deciding.
 
 ## Checking its own guesses
 

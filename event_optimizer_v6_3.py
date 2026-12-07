@@ -91,7 +91,7 @@ def _clean_rating(value) -> Optional[int]:
 
 
 TIER_RULES = [
-    (40, ["private event", "by invitation only", "hand-picked", "hand picked"], ["invite only", "invite-only", "invitation"]),
+    (40, ["private event", "by invitation only", "hand-picked", "hand picked"], ["invite only", "invite-only", "invitation", "invited by"]),
     (30, ["unlisted"], ["member drop", "calendar link"]),
     (20, ["approval required", "request to join"], ["manual approval", "apply to join"]),
     (10, ["summit"], ["conference"]),

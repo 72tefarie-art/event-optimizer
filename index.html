@@ -84,6 +84,10 @@
     .duel-box { border: 2px solid var(--plum); background: var(--paper); border-radius: 6px; padding: 1rem; margin-top: 1rem; }
     .stars button { background: var(--paper-deep); color: var(--ink-soft); padding: 0.2rem 0.45rem; margin-left: 2px; font-size: 0.78rem; }
     .stars button.on { background: var(--plum); color: var(--paper); }
+    .think-card { border-left: 4px solid var(--plum); }
+    .think-step { opacity: 0; animation: thinkIn .45s ease forwards; border-top: 1px dashed var(--leopard); padding: 0.45rem 0; }
+    .think-head { font-weight: 700; color: var(--plum); margin-bottom: 0.2rem; }
+    @keyframes thinkIn { to { opacity: 1; } }
     .toast { position: fixed; bottom: 1rem; right: 1rem; background: var(--plum); color: var(--paper); padding: 0.6rem 1rem; border-radius: 4px; font-weight: 700; font-size: 0.85rem; display: none; z-index: 99; box-shadow: 0 4px 10px rgba(43,26,16,.4); }
     .toast.err { background: var(--ink); color: var(--paper); }
     @media (max-width: 600px) { .paper { padding: 0.6rem; } h1 { font-size: 1.1rem; } }
@@ -307,7 +311,7 @@ const TIER_OPTIONS = [
   [0, 'Tier 5: Open Public (+0)'],
 ];
 const TIER_RULES = [
-  { value: 40, strong: ['private event', 'by invitation only', 'hand-picked', 'hand picked'], loose: ['invite only', 'invite-only', 'invitation'] },
+  { value: 40, strong: ['private event', 'by invitation only', 'hand-picked', 'hand picked'], loose: ['invite only', 'invite-only', 'invitation', 'invited by'] },
   { value: 30, strong: ['unlisted'], loose: ['member drop', 'calendar link'] },
   { value: 20, strong: ['approval required', 'request to join'], loose: ['manual approval', 'apply to join'] },
   { value: 10, strong: ['summit'], loose: ['conference'] },
@@ -442,11 +446,52 @@ function daysBetween(isoA, isoB) {
 }
 
 // --- Luma Text Parser ---
+// --- Reading the invite: title, host, and logistics ---
+// Lines on a Luma page that are never the title (navigation, labels, times, counts).
+const NOISE_RE = /^(skip to content|events|calendars|discover|pricing|help|create event|sign in|explore|follow|presented by|hosted by|contact the host|report event|going|registration|about event|register|accept invite|decline|join waitlist|luma|ai)$|^\d{1,2}:\d{2}\s*(am|pm)|^\d+\s+going|^\d{1,2}$|^[a-z]{3}$/i;
+
+// The title sits just above the month line ("DEC"), so look there first.
+function detectTitle(lines) {
+  const monthIdx = lines.findIndex(l => /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$/i.test(l));
+  if (monthIdx > 0) {
+    for (let i = monthIdx - 1; i >= 0; i--) {
+      if (lines[i].length > 4 && !NOISE_RE.test(lines[i])) return lines[i];
+    }
+  }
+  return lines.find(l => l.length > 4 && !NOISE_RE.test(l)) || 'Untitled Event';
+}
+
+// "Presented by" names the organization; "Hosted by" lists individual people.
+function detectHost(lines) {
+  const pres = lines.findIndex(l => /^presented by$/i.test(l));
+  if (pres !== -1 && lines[pres + 1]) return { name: lines[pres + 1], conf: 1.0 };
+  const hosted = lines.findIndex(l => /^hosted by$/i.test(l));
+  if (hosted !== -1 && lines[hosted + 1]) return { name: lines[hosted + 1], conf: 0.9 };
+  return null;
+}
+
+// Logistics the rubric needs, read from the text. Defaults are stated in the README.
+function detectLogistics(raw, lower) {
+  const full = /event full|sold out|waitlist/.test(lower);
+  const seats = full ? 'full_waitlist' : (/register|accept invite|request to join|going/.test(lower) ? 'open' : 'unknown');
+  const format = /google meet|zoom|online|virtual/.test(lower) ? 'online' : 'in_person';
+  const cost = /\$\s?\d|\bpaid\b/.test(lower) ? 'paid' : 'free';
+  const prep = /api key|claude code|install|laptop|python/.test(lower) ? 'software_and_key'
+    : (/account on|ai account|ai tool/.test(lower) ? 'account_only' : 'none');
+  const deliverable = /\bbuild(s|ing)?\b|you'll create|you will create/.test(lower) ? 'working_build'
+    : (/\bplan\b/.test(lower) ? 'plan' : 'none');
+  const going = raw.match(/(\d[\d,]*)\s+going/i);
+  return {
+    seats, format, cost, prep, deliverable,
+    attendeeCount: going ? parseInt(going[1].replace(/,/g, ''), 10) : null,
+    hostCredibility: 5, goalFit: 5,
+  };
+}
+
 function parseLumaText(raw) {
   const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
   const lower = raw.toLowerCase();
-  const skip = ['explore', 'sign in', 'create event', 'discover', 'luma', 'hosted by'];
-  const name = lines.find(l => l.length > 4 && !skip.includes(l.toLowerCase())) || 'Untitled Event';
+  const name = detectTitle(lines);
 
   // Confidence per extracted field (1.0 certain, 0.7 loose, 0.5 defaulted)
   const conf = {};
@@ -454,10 +499,10 @@ function parseLumaText(raw) {
   if (orgName) {
     conf.org = 1.0;
   } else {
-    const hostedIdx = lines.findIndex(l => /^hosted by$/i.test(l));
-    if (hostedIdx !== -1 && lines[hostedIdx + 1]) {
-      orgName = lines[hostedIdx + 1];
-      conf.org = 0.9;
+    const host = detectHost(lines);
+    if (host) {
+      orgName = host.name;
+      conf.org = host.conf;
     } else {
       orgName = name.split(':')[0].trim().slice(0, 32) || 'Unknown Org';
       conf.org = 0.5;
@@ -501,7 +546,9 @@ function parseLumaText(raw) {
     if (timeMatch[6].toUpperCase() === 'PM' && h2 !== 12) h2 += 12;
     if (timeMatch[6].toUpperCase() === 'AM' && h2 === 12) h2 = 0;
     startHour = h1;
-    duration = Math.max(1, h2 >= h1 ? h2 - h1 : (24 - h1) + h2);
+    const startMin = h1 * 60 + parseInt(timeMatch[2], 10);
+    const endMin = h2 * 60 + parseInt(timeMatch[5], 10);
+    duration = Math.max(0.5, (endMin >= startMin ? endMin - startMin : (24 * 60 - startMin) + endMin) / 60);
   }
 
   const timeSlot = startHour < 12 ? 'morning' : (startHour < 17 ? 'afternoon' : 'evening');
@@ -546,6 +593,7 @@ function parseLumaText(raw) {
     tightFormat: duration <= 3.0,
     commuteOk: document.getElementById('chkCommute').checked,
     excited: document.getElementById('chkExcited').checked,
+    ...detectLogistics(raw, lower),
     conf,
     confirmed: false
   };
@@ -655,6 +703,127 @@ function scoreSingleEvent(ev) {
 
   const band = score >= 85 ? 'P1 — Inner-Circle Lock (85–100)' : (score >= 70 ? 'P2 — High-Signal Yes (70–84)' : 'P3 — Conditional Backup (55–69)');
   return { ev, status: 'LOCKED', score, band, reasons };
+}
+
+// --- Go / no-go decision (mirrors the Python decide() and rubric_score()) ---
+const RUBRIC_WEIGHTS = { seats: 20, time_travel: 15, prep: 10, output: 20, cost: 10, host: 10, group: 5, goal_fit: 10 };
+const DECISION_WEIGHT_VALUE = 0.6;
+const DECISION_WEIGHT_LOGISTICS = 0.4;
+const GO_AT = 75;
+const MAYBE_AT = 50;
+const RUBRIC_LABELS = {
+  seats: { name: 'Seats', good: 'you can register', bad: 'the event is full' },
+  time_travel: { name: 'Time and travel', good: 'it is short and easy to fit in', bad: 'it takes a long evening or a trip' },
+  prep: { name: 'Prep', good: 'there is nothing to set up first', bad: 'you need software and an API key first' },
+  output: { name: 'Output', good: 'you leave with something concrete', bad: 'you leave with little concrete' },
+  cost: { name: 'Cost', good: 'it is free', bad: 'it costs money' },
+  host: { name: 'Host', good: 'the hosts are credible', bad: 'the host is not well known' },
+  group: { name: 'Group size', good: 'it is a good size for networking', bad: 'it is a small room' },
+  goal_fit: { name: 'Goal fit', good: 'it fits what you are working on', bad: 'it does not line up with your goal' },
+};
+const SEAT_LABEL = { open: 'Open', full_waitlist: 'Full, waitlist only', unknown: 'Not stated' };
+const PREP_LABEL = { none: 'Nothing', account_only: 'An AI account', software_and_key: 'Software and an API key' };
+const OUTPUT_LABEL = { working_build: 'A working build', plan: 'A plan to test', none: 'Not stated' };
+
+function clamp10(v) { return Math.max(0, Math.min(10, Math.round(Number(v)))); }
+
+function rubricScore(ev) {
+  const scores = {};
+  scores.seats = { open: 10, full_waitlist: 0, unknown: 5 }[ev.seats || 'unknown'];
+  let t = ev.format === 'online' ? 9 : 6;
+  if (ev.duration > 2) t -= 2;
+  scores.time_travel = Math.max(0, t);
+  scores.prep = { none: 10, account_only: 8, software_and_key: 4 }[ev.prep || 'none'];
+  scores.output = { working_build: 9, plan: 6, none: 2 }[ev.deliverable || 'none'];
+  scores.cost = ev.cost === 'paid' ? 4 : 10;
+  scores.host = clamp10(ev.hostCredibility ?? 5);
+  const n = ev.attendeeCount;
+  scores.group = n == null ? 5 : (n >= 100 ? 8 : (n >= 20 ? 6 : 4));
+  scores.goal_fit = clamp10(ev.goalFit ?? 5);
+  const parts = {};
+  let total = 0;
+  for (const k of Object.keys(scores)) {
+    parts[k] = RUBRIC_WEIGHTS[k] * scores[k] / 10;
+    total += parts[k];
+  }
+  return { scores, parts, total: Math.round(total * 10) / 10 };
+}
+
+function decideEvent(valueRes, ev) {
+  const rub = rubricScore(ev);
+  const value = valueRes.score;
+  const blended = Math.round((DECISION_WEIGHT_VALUE * value + DECISION_WEIGHT_LOGISTICS * rub.total) * 10) / 10;
+  let verdict;
+  if (ev.seats === 'full_waitlist') verdict = 'CANNOT REGISTER';
+  else if (valueRes.status === 'REJECTED') verdict = 'SKIP';
+  else if (blended >= GO_AT) verdict = 'GO';
+  else if (blended >= MAYBE_AT) verdict = 'MAYBE';
+  else verdict = 'SKIP';
+  return { verdict, blended, value, rub };
+}
+
+// Plain-English reasons, built from the same numbers the panel shows.
+function explainDecision(ev, valueRes, d) {
+  const headline = {
+    GO: `I'd go to ${ev.name}.`,
+    MAYBE: `${ev.name} is a maybe.`,
+    SKIP: `I'd skip ${ev.name}.`,
+    'CANNOT REGISTER': `${ev.name} is full, so you can't register. Only the waitlist is open.`,
+  }[d.verdict];
+  const keys = Object.keys(d.rub.scores);
+  const seatsFull = ev.seats === 'full_waitlist';
+  const usable = keys.filter(k => !(k === 'seats' && seatsFull));
+  const goods = usable.filter(k => d.rub.scores[k] >= 7).map(k => RUBRIC_LABELS[k].good);
+  const bads = usable.filter(k => d.rub.scores[k] <= 4).map(k => RUBRIC_LABELS[k].bad);
+  const valueGoods = valueRes.reasons
+    .filter(r => r.includes('+'))
+    .map(r => r.replace(/:\s*\+\d+ pts$/, '').toLowerCase());
+  const why = [];
+  if (valueGoods.length) why.push(`On value, ${valueGoods.slice(0, 2).join(' and ')}.`);
+  if (goods.length) why.push(`On the practical side, ${goods.slice(0, 3).join(', ')}.`);
+  if (bads.length) why.push(`Against it, ${bads.slice(0, 3).join(', ')}.`);
+  const band = d.blended >= GO_AT ? 'That clears the 75 line for going.'
+    : (d.blended >= MAYBE_AT ? 'That lands in the 50 to 74 range, so it depends on your week.' : 'That falls below 50.');
+  const cutoff = d.verdict === 'CANNOT REGISTER' ? `${band} Once a seat opens, that is the number I would use.` : band;
+  const how = `I weighted how valuable it looks at 60% and how practical it is at 40%. Value came out at ${d.value}/100 and logistics at ${d.rub.total}/100, which blends to ${d.blended}/100. ${cutoff}`;
+  return { headline, why, how };
+}
+
+// Shows each queued event going through three steps, revealed one after another.
+function renderThinking(evs) {
+  if (!evs.length) return '';
+  const cards = evs.map((ev, i) => {
+    const base = i * 2.4;
+    const valueRes = scoreSingleEvent(ev);
+    const d = decideEvent(valueRes, ev);
+    const ex = explainDecision(ev, valueRes, d);
+    const tier = (TIER_OPTIONS.find(([v]) => v === ev.exclusivity) || [null, 'Unknown'])[1];
+    const facts = [
+      ['Host', ev.orgName],
+      ['Date and time', `${ev.isoDate}, ${ev.timeSlot}, ${ev.duration}h`],
+      ['Format', ev.format === 'online' ? 'Online' : 'In person'],
+      ['Seats', SEAT_LABEL[ev.seats || 'unknown']],
+      ['Cost', ev.cost === 'paid' ? 'Paid' : 'Free (no price shown)'],
+      ['Prep', PREP_LABEL[ev.prep || 'none']],
+      ['Output', OUTPUT_LABEL[ev.deliverable || 'none']],
+      ['Access tier', tier],
+    ];
+    const flags = uncertainReasons(ev);
+    const step1 = `<ul class="reasons">${facts.map(([k, v]) => `<li><strong>${esc(k)}:</strong> ${esc(String(v))}</li>`).join('')}</ul>`
+      + (flags.length ? `<ul class="reasons">${flags.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '');
+    const step2 = `<ul class="reasons">${valueRes.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`
+      + `<ul class="reasons">${Object.keys(d.rub.parts).map(k => `<li>${esc(RUBRIC_LABELS[k].name)}: ${d.rub.parts[k]} of ${RUBRIC_WEIGHTS[k]} pts</li>`).join('')}</ul>`;
+    const step3 = `<p><span class="badge">${esc(d.verdict)}</span> <strong>${d.blended}/100</strong></p>`
+      + `<p>${esc(ex.headline)}</p><p>${esc(ex.why.join(' '))}</p><p>${esc(ex.how)}</p>`;
+    return `
+    <div class="card think-card">
+      <strong>${esc(ev.name)}</strong>
+      <div class="think-step" style="animation-delay:${base}s"><div class="think-head">Step 1: Read the invite</div>${step1}</div>
+      <div class="think-step" style="animation-delay:${(base + 0.9).toFixed(1)}s"><div class="think-head">Step 2: Score it</div>${step2}</div>
+      <div class="think-step" style="animation-delay:${(base + 1.8).toFixed(1)}s"><div class="think-head">Step 3: Decide</div>${step3}</div>
+    </div>`;
+  });
+  return `<h2>How it decided</h2>${cards.join('')}`;
 }
 
 // --- ISO Multi-Week Optimizer ---
@@ -780,7 +949,7 @@ function runSchedule() {
         </div>`).join('')}
     </div>` : '';
 
-  document.getElementById('results').innerHTML = reviewPanel + lastPlans.map(p => `
+  document.getElementById('results').innerHTML = renderThinking(queue) + reviewPanel + lastPlans.map(p => `
     <div class="week-banner">ISO Week ${p.weekLabel} — ${p.locked.length}/2 Slots Locked</div>
     ${p.locked.length ? `<h2>Locked (${p.locked.length})</h2>` + p.locked.map(x => renderCard(x, 'locked', true)).join('') : ''}
     ${p.evicted.length ? `<h2>Evicted (${p.evicted.length})</h2>` + p.evicted.map(x => renderCard(x, 'evicted', false)).join('') : ''}
