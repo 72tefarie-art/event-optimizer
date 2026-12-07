@@ -4,21 +4,26 @@
 
 Event Optimizer helps you decide which event invitations to accept. You paste in an invite, and the tool scores it using rules you choose, builds a week-by-week plan, and records how each event went so future scores improve.
 
-## Who it's for
+## Why
 
-Anyone who receives more invitations than they can attend and wants a consistent way to choose between them.
+Invitations arrive faster than anyone can attend them, and they aren't equally worth your time. Choosing by gut feeling is hard to repeat, so it's easy to drift into going to the same group's events every week, or to overbook one busy week and skip a better event later. This tool makes the choice explicit: the same rules apply every time, the reasons are visible, and your past experiences feed back into future choices.
 
-## How to use the app
+It's for anyone who receives more invitations than they can attend and wants a consistent, explainable way to choose.
 
-1. **Plan.** Paste the event page text, add a topic tag, and click **Optimize Schedule**. Each event gets a score and a likelihood percentage.
-2. **Review.** Events the parser was unsure about appear in **Review before deciding**. Correct the tier if it's wrong, then click **Confirm**.
-3. **Compare.** Pick two events to see their score breakdowns side by side.
-4. **Track.** After you attend, click **+ Mark Attended** and rate the event from 1 to 5 stars. Ratings adjust future scores for that organization.
-5. **Back up.** Use **Export JSON** and **Import JSON** to save your data or move it to another browser.
+## Features
 
-Your data is stored in the browser you use (localStorage). It stays on that browser and does not sync across devices.
+- **Scoring:** every invite gets a score from your priority tier, bonuses for qualities you reward, and penalties for overexposure.
+- **Organization and topic limits:** the score drops when you've been to the same organization or topic recently, so your calendar stays varied.
+- **Learning from ratings:** rate an event after attending, and the tool adjusts future scores for that organization.
+- **Weekly planning:** it picks up to two locked events per week, avoids clashes in the same time slot, and avoids back-to-back evenings.
+- **Likelihood percentages:** each score maps to a percentage, so you can see how confident a "yes" is.
+- **Review step:** uncertain parses are flagged for you to check before you commit.
+- **Side-by-side comparison:** pick two events and see their score breakdowns next to each other.
+- **Copy-ready RSVP blurb:** generate a registration blurb for any locked event.
+- **Backup and move:** export your data to a file and import it into another browser.
+- **Two engines, one set of rules:** a browser app for everyday use and a Python engine for scripting and batch work.
 
-## How the scoring works
+## How it works
 
 - **Priority tier:** each event starts with points based on how important it is to you. Bonuses apply for qualities you choose to reward, such as format and timing.
 - **Organization limit:** an organization you've attended 3 or more times in the last 90 days loses 20 points. Tier 1 private invites and End-of-Year Finales are exempt, and an event is never counted against itself.
@@ -34,24 +39,41 @@ The parser reads phrases from the invite text and makes an estimate for each fie
 
 ![Planner inside the clipboard frame](assets/screenshot.png)
 
-## Files
+## Usage
 
-- `index.html`: the browser app. It runs entirely in your browser.
-- `event_optimizer_v6_3.py`: the Python version of the same rules, with a demo.
-- `legacy/event_optimizer_v6_1.py`: the earlier version, kept for reference only. It does not match the current rules.
-- `assets/`: images used by the app and this page.
+**Browser app:** open `index.html`, or visit the live app above.
 
-## Running it
+1. **Plan.** Paste the event page text, add a topic tag, and click **Optimize Schedule**. Each event gets a score and a likelihood percentage.
+2. **Review.** Check anything in **Review before deciding**. Correct the tier if it's wrong, then click **Confirm**.
+3. **Compare.** Pick two events to see their score breakdowns side by side.
+4. **Track.** After you attend, click **+ Mark Attended** and rate the event from 1 to 5 stars.
+5. **Back up.** Use **Export JSON** and **Import JSON** to save your data or move it to another browser.
 
-**In the browser:** open `index.html`, or visit the live app above.
+Your data is stored in the browser you use (localStorage). It stays on that browser and does not sync across devices.
 
-**In Python (3.10 or newer):**
+**Python (3.10 or newer):**
 
 ```bash
 python3 event_optimizer_v6_3.py
 ```
 
 The demo writes to `attendance_log.demo.json`, so it never touches your real `attendance_log.json`. The real file is git-ignored.
+
+## Development philosophy
+
+- **Plain and inspectable:** the Python engine uses only the standard library, and the browser app is a single HTML file with no build step. You can read every rule in one place.
+- **Same rules everywhere:** the browser and Python versions share field names, scoring rules, and data formats. When a rule changes, both should change together.
+- **Show uncertainty instead of hiding it:** when the parser isn't sure, it says so and asks you to check, rather than quietly guessing.
+- **Your ratings are the source of truth:** the tool learns from what you actually experienced, not from a fixed opinion about any organization.
+- **Keep old data working:** older backups and files still load, so a schema change never strands your history.
+- **Be honest about limits:** the scores reflect your rules, not an objective measure of quality.
+
+## Files
+
+- `index.html`: the browser app. It runs entirely in your browser.
+- `event_optimizer_v6_3.py`: the Python version of the same rules, with a demo.
+- `legacy/event_optimizer_v6_1.py`: the earlier version, kept for reference only. It does not match the current rules.
+- `assets/`: images used by the app and this page.
 
 ## Data format
 
