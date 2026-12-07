@@ -7,6 +7,7 @@
 A tool that scores, ranks, and schedules event invites. It ships in two parts that follow the same rules:
 
 - `event_optimizer_v6_3.py`: the Python engine and a demo.
+- `legacy/event_optimizer_v6_1.py`: the original v6.1 engine, kept for reference only. It is not in sync with the current rules.
 - `index.html`: a single-file browser app. It runs entirely in the browser and stores data in localStorage.
 
 ## Python engine
@@ -18,6 +19,7 @@ A tool that scores, ranks, and schedules event invites. It ships in two parts th
 - **Head-to-head** (`compare_two`): picks a winner between two events and gives a written verdict.
 - **Likelihood**: each score maps to a probability with a logistic curve centred on 70 (70 → 50%, 85 → ~87%, 55 → ~13%).
 - **Review flags** (`uncertain_reasons`, `confirm_event`): each event records how sure the parser was about its tier, macro window, happy-hour wording, date, time, and host. A field with confidence below 0.7 gets a "Review" flag. So does any event that ends up within 5 points of another top-three contender. `confirm_event` marks an event as checked and can correct its tier.
+- **Building from text** (`candidate_from_text`): reads tier, macro window, and happy-hour wording from pasted invite text, and fills in the field confidence. Date, time, and host are passed in by you. Set `tier_override` to correct the tier yourself, which counts as certain.
 - **Attendance log** (`AttendanceHistory`): `load()` and `save()` read and write `attendance_log.json`. Logged events are unrated until you rate them. Org names match regardless of spaces or punctuation, so "National IQ" and "NationalIQ" are the same org.
 
 ## Browser app (`index.html`)

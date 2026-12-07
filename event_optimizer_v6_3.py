@@ -685,6 +685,75 @@ def confirm_event(event: EventCandidate, tier: ExclusivityTier | None = None) ->
     )
 
 
+def field_confidence_from_text(text: str, tier_overridden: bool = False) -> dict[str, float]:
+    """Confidence per field for the review layer. A tier you set yourself counts as certain."""
+    fields = extract_event_fields(text)
+    return {
+        "tier": 1.0 if tier_overridden else fields["tier"][1],
+        "macro": fields["macro"][1],
+        "happy_hour": fields["happy_hour"][1],
+    }
+
+
+# Macro names as the text reader returns them, mapped to the enum.
+_MACRO_BY_TEXT = {
+    "Regular Cadence": MacroWindow.REGULAR_WEEK,
+    "DC / DMV Deep Tech Week": MacroWindow.DC_DEEP_TECH_WEEK,
+    "DC Startup & Tech Week": MacroWindow.DC_STARTUP_TECH_WEEK,
+    "Techsgiving Week": MacroWindow.TECHSGIVING,
+    "End-of-Year Finale": MacroWindow.END_OF_YEAR_FINALE,
+}
+
+
+def candidate_from_text(
+    text: str,
+    *,
+    name: str,
+    org_name: str,
+    date_str: str,
+    start_hour_24: int,
+    duration_hours: float,
+    topic_tag: str = "",
+    tier_override: ExclusivityTier | None = None,
+    **flags,
+) -> EventCandidate:
+    """
+    Builds an EventCandidate from pasted invite text. Tier, macro window and happy-hour
+    wording are read from the text, with a confidence for each. Date, time and host are
+    given by the caller. Pass tier_override to set the tier yourself (counts as certain).
+    Extra keyword flags (new_or_high_leverage_nodes, commute_manageable, ...) go straight through.
+    """
+    fields = extract_event_fields(text)
+    if tier_override is not None:
+        exclusivity = tier_override
+    else:
+        exclusivity = next(t for t in ExclusivityTier if t.value == fields["tier"][0])
+    macro = _MACRO_BY_TEXT[fields["macro"][0]]
+
+    d = parse_flexible_date(date_str)
+    season = "winter" if d.month in (12, 1, 2) else "spring" if d.month in (3, 4, 5) \
+        else "summer" if d.month in (6, 7, 8) else "fall"
+    time_slot = "morning" if start_hour_24 < 12 else "afternoon" if start_hour_24 < 17 else "evening"
+
+    return EventCandidate(
+        name=name,
+        org_name=org_name,
+        date_str=date_str,
+        day_index=d.weekday(),
+        time_slot=time_slot,
+        month=d.month,
+        season=season,
+        start_hour_24=start_hour_24,
+        duration_hours=duration_hours,
+        exclusivity=exclusivity,
+        macro_window=macro,
+        topic_tag=topic_tag.strip().lower(),
+        is_happy_hour=fields["happy_hour"][0],
+        field_confidence=field_confidence_from_text(text, tier_overridden=tier_override is not None),
+        **flags,
+    )
+
+
 # --- Demo ----------------------------------------------------------------------
 # The demo reads and writes its own log file (attendance_log.demo.json), so running it
 # never touches your real attendance_log.json.
@@ -748,8 +817,15 @@ def _print_plans(plans: list[WeeklyPlan]) -> None:
 
 
 def main() -> None:
+    # Build a candidate from pasted text: "Not a private event" must NOT read as Tier 1.
     sample = "Not a private event. Happy hour with founders, 6 PM - 8 PM"
-    print("Text check:", extract_event_fields(sample))
+    typed = candidate_from_text(
+        sample, name="Founders Happy Hour", org_name="Beta Labs", date_str="2026-12-11",
+        start_hour_24=18, duration_hours=2.0, topic_tag="founders",
+        new_or_high_leverage_nodes=True,
+    )
+    print("Text check:", typed.exclusivity.name, typed.field_confidence)
+    print("  review:", uncertain_reasons(typed))
 
     history = AttendanceHistory.load(DEMO_LOG_PATH)
     if not history.records:
