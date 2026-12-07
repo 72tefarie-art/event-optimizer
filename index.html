@@ -179,7 +179,9 @@
 
   <!-- TAB 1: PLANNER -->
   <div id="view-planner" class="view active">
+    <div id="attendPrompts"></div>
     <div class="panel">
+      <details class="by-hand"><summary>Add one event by hand (optional: the agent below does this for you)</summary>
       <textarea id="rawInput" placeholder="Paste full Luma event page text here (Cmd+A → Cmd+C)..."></textarea>
       <div class="grid">
         <div>
@@ -218,6 +220,8 @@
 
       <div class="btn-row">
         <button class="btn-primary" onclick="addEvent()">+ Add Event to Queue</button>
+      </details>
+      <div class="btn-row">
         <button class="btn-run" onclick="runSchedule()">Optimize Schedule (Max 2 / ISO Week)</button>
         <button class="btn-ghost" onclick="copyLocks()">Copy Locks</button>
         <button class="btn-ghost" onclick="clearQueue()">Clear Queue</button>
@@ -1024,6 +1028,9 @@ function confirmEvent(id) {
 function saveQueue() {
   localStorage.setItem(STORAGE_Q, JSON.stringify(queue));
   renderQueue();
+  populateCompareSelects();
+  renderGameBar();
+  renderAttendPrompts();
 }
 
 // --- Agent: reads a batch of invites, decides on each, and plans the week ---
@@ -1126,6 +1133,55 @@ function renderGameBar() {
           <div class="stat">${c.stat}</div>
         </div>`).join('')}</div>
     </div>`;
+}
+
+// --- Self-updating attendance: ask once after an event date passes, and feed the answer back in ---
+const attendOpen = new Set();
+function todayLocalIso() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function renderAttendPrompts() {
+  const el = document.getElementById('attendPrompts');
+  if (!el) return;
+  const today = todayLocalIso();
+  const due = queue.filter(e => e.isoDate < today && !isLogged(e));
+  const unrated = historyLog.filter(h => (h.rating === null || h.rating === undefined || h.rating === '') && h.isoDate < today).slice(0, 5);
+  if (!due.length && !unrated.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `
+    <div class="card" style="border-left:6px solid var(--gold);">
+      <h2 style="margin-top:0;">Quest check-in</h2>
+      ${due.map(e => `
+        <div class="row-item">
+          <div><strong>${esc(e.name)}</strong> <span class="tag">${esc(e.orgName)}</span> <span style="color:var(--ink-soft)">${e.isoDate}</span></div>
+          ${attendOpen.has(e.id)
+            ? `<div class="stars">${[1,2,3,4,5].map(n => `<button onclick="attendConfirm('${e.id}', ${n})">${n}★</button>`).join('')}<button class="btn-ghost btn-sm" onclick="attendConfirm('${e.id}', null)">Rate later</button></div>`
+            : `<div class="stars"><button class="btn-primary btn-sm" onclick="attendOpenFor('${e.id}')">Yes, I went</button><button class="btn-ghost btn-sm" onclick="attendSkip('${e.id}')">No, I skipped it</button></div>`}
+        </div>`).join('')}
+      ${unrated.map(h => `
+        <div class="row-item">
+          <div><strong>${esc(h.eventName)}</strong> <span class="tag">${esc(h.orgName)}</span> <span style="color:var(--ink-soft)">rate it to train ROI</span></div>
+          <div class="stars">${[1,2,3,4,5].map(n => `<button onclick="setRating('${h.id}', ${n})">${n}★</button>`).join('')}</div>
+        </div>`).join('')}
+    </div>`;
+}
+function attendOpenFor(id) { attendOpen.add(id); renderAttendPrompts(); }
+function attendSkip(id) {
+  queue = queue.filter(e => e.id !== id);
+  attendOpen.delete(id);
+  saveQueue();
+  toast('Marked as skipped and removed from the queue');
+}
+function attendConfirm(id, rating) {
+  const ev = queue.find(e => e.id === id);
+  if (!ev) return;
+  logEventFromQueue(id);
+  const rec = historyLog.find(h => h.eventId === id);
+  if (rec && rating) rec.rating = rating;
+  attendOpen.delete(id);
+  saveHistory();
+  renderHistory();
+  toast(rating ? `Logged with ${rating}★ — ROI and saturation updated` : 'Logged as unrated');
 }
 
 // --- Human-in-the-loop: the agent proposes, and a person decides when it is unsure or the stakes are high ---
@@ -1306,6 +1362,9 @@ function runCompare() {
 function saveHistory() {
   localStorage.setItem(STORAGE_H, JSON.stringify(historyLog));
   document.getElementById('histCount').textContent = historyLog.length;
+  renderGameBar();
+  renderAttendPrompts();
+  if (queue.length) runSchedule();
 }
 
 function logEventFromQueue(id) {

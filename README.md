@@ -99,6 +99,14 @@ When it stops, you choose **Approve: go**, **Hold**, or **Skip**, and you can ad
 
 The Python engine doesn't have this approval step yet.
 
+### It keeps itself up to date (browser app)
+
+You only need the agent box. The single-event form is tucked under "Add one event by hand" for the rare case you want it.
+
+- **After the date passes:** the app asks "Did you go?" for each queued event that you haven't logged. One tap logs it and takes a 1–5★ rating. "No" removes it from the queue.
+- **Ratings:** past attended events with no rating get a quick star row, so the learned ROI keeps training.
+- **Always current:** the Compare dropdowns, the level bar and the weekly schedule refresh on every change. Nothing needs a tab click.
+
 ### Game layer (browser app)
 
 The app is laid out as a simple simulator: a heads-up display (HUD) at the top, retro raised buttons, and an XP bar made of segments. It keeps score like a game, without changing any rule. You earn **10 points** for each decision, **20 points** for each attended event you log, and **5 points** for each rating. Every 100 points is a new level, and the bar shows your progress to the next one. The bar also counts the weeks you've reviewed. The **crew strip** under the HUD is always visible: seven agent cards that show each agent's live status (for example, Scout "read 3" or Gatekeeper "2 need you"). The **Team report** after each run gives the fuller picture.
