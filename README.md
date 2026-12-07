@@ -32,6 +32,60 @@ Open the file in a browser, or host it with GitHub Pages.
 
 Use Export JSON and Import JSON to back up or move your data. localStorage is per browser and per site, so data doesn't sync between devices.
 
+## Data flow
+
+How an invite moves through the browser app:
+
+```mermaid
+flowchart LR
+    A[Paste Luma text] --> B[parseLumaText]
+    B --> C[(Queue<br/>localStorage)]
+    C --> D[optimizeSingleWeek]
+    D --> E{Locked?}
+    E -- yes --> F[Review flags + likelihood]
+    E -- no --> G[Evicted or filtered]
+    F --> H[Mark Attended]
+    H --> I[(Attendance log<br/>localStorage)]
+    I --> J[Rate 1-5 stars]
+    J --> K[Learned org ROI]
+    K --> D
+```
+
+Record shapes, as stored in the browser and in backup files:
+
+```mermaid
+erDiagram
+    QUEUE_EVENT ||--o| ATTENDANCE_RECORD : "logged as (same name + date)"
+    BACKUP ||--o{ QUEUE_EVENT : contains
+    BACKUP ||--o{ ATTENDANCE_RECORD : contains
+
+    QUEUE_EVENT {
+        string id
+        string name
+        string orgName
+        string topicTag
+        string isoDate
+        int exclusivity "0, 10, 20, 30 or 40"
+        string macro
+        bool isHappyHour
+        object conf "confidence per field"
+        bool confirmed
+    }
+    ATTENDANCE_RECORD {
+        string id
+        string eventName
+        string orgName
+        string isoDate
+        string topicTag
+        int rating "null or 1-5"
+    }
+    BACKUP {
+        string version
+    }
+```
+
+The Python engine uses the same fields under snake_case names: `EventCandidate` (`org_name`, `date_str`, `exclusivity`, `field_confidence`, `confirmed`) and `PastAttendanceRecord` (`event_name`, `org_name`, `date_str`, `topic_tag`, `actual_value_rating`), saved to `attendance_log.json`.
+
 ## Run the Python demo
 
 ```bash
