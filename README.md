@@ -86,7 +86,7 @@ erDiagram
     }
 ```
 
-The Python engine reads and writes the same keys (`eventId`, `eventName`, `orgName`, `isoDate`, `topicTag`, `rating`) in `attendance_log.json`. Inside Python they're snake_case fields on `PastAttendanceRecord`, and `EventCandidate.stable_id` gives the ID. Both files carry `schemaVersion: 2`. Older files (a bare list, or the earlier Python key names) still load.
+The Python engine reads and writes the same record keys as the browser app (`eventId`, `eventName`, `orgName`, `isoDate`, `topicTag`, `rating`) in `attendance_log.json`. In Python these are snake_case fields on `PastAttendanceRecord`, and `EventCandidate.stable_id` supplies the ID. `attendance_log.json` and browser backups carry `schemaVersion: 2`; the browser's localStorage does not. Older files (a bare list, or the earlier Python key names) still load. Python IDs are derived from name and date, so they won't equal browser queue IDs. The browser falls back to name and date for those records, so they still match.
 
 ## Run the Python demo
 
