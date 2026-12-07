@@ -176,7 +176,7 @@
   <header>
     <div>
       <h1>@Tsegereda — Event Optimizer · Week Quest</h1>
-      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3 · build 2026-12-07 (5 fixes)</div>
+      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3 · build 2026-12-07 (6 fixes)</div>
     </div>
     <div style="display:flex;gap:0.4rem;">
       <button class="btn-ghost btn-sm" onclick="exportBackup()">Export JSON</button>
@@ -1066,7 +1066,14 @@ function splitByMonthHeaders(block) {
       const l = lines[i].trim();
       if (l.length > 4 && !NOISE_RE.test(l)) { t = i; break; }
     }
-    if (t > cuts[cuts.length - 1]) cuts.push(t);
+    if (t <= cuts[cuts.length - 1]) continue;
+    // Start the invite at its header (the "Skip to Content" line or the cover image), so the
+    // "Presented by" host line above the title stays with its invite.
+    let start = t;
+    for (let i = t - 1; i > cuts[cuts.length - 1] && i >= t - 15; i--) {
+      if (/^(\d+\s*-{2,}\s*)?skip to content|^cover image for/i.test(lines[i].trim())) start = i;
+    }
+    cuts.push(start);
   }
   return cuts.map((c, k) => lines.slice(c, cuts[k + 1] ?? lines.length).join('\n'));
 }
