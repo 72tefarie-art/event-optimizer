@@ -99,6 +99,10 @@ When it stops, you choose **Approve: go**, **Hold**, or **Skip**, and you can ad
 
 The Python engine doesn't have this approval step yet.
 
+### Game layer (browser app)
+
+The app keeps score like a game, without changing any rule. You earn **10 points** for each decision, **20 points** for each attended event you log, and **5 points** for each rating. Every 100 points is a new level, and the bar shows your progress to the next one. The bar also counts the weeks you've reviewed. After each run, the **Team report** shows what each team member did.
+
 ### How it decided (browser app)
 
 When you click **Optimize Schedule**, the **How it decided** panel walks through each queued event in three steps: **Read the invite** (what it found in the text and where it had to guess), **Score it** (every point and why), and **Decide** (the verdict, with a plain-English explanation).

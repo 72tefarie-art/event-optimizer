@@ -191,6 +191,7 @@
       <div class="btn-row"><button class="btn-run" onclick="runAgent()">Send the team to work</button></div>
     </div>
     <div id="agentSummary"></div>
+    <div id="gameBar"></div>
     <div id="queueSection" class="panel" style="display:none;">
       <div style="font-weight:600;margin-bottom:0.6rem;">Candidate Queue (<span id="qCount">0</span>)</div>
       <div id="queueList"></div>
@@ -1038,6 +1039,32 @@ function runAgent() {
   toast(`Agent read ${queue.length} invite${queue.length === 1 ? '' : 's'}`);
 }
 
+// --- Game layer: points, levels and the team's report. The scoring rules don't change. ---
+function gamePoints() {
+  const rated = historyLog.filter(h => h.rating != null).length;
+  return decisionLog.length * 10 + historyLog.length * 20 + rated * 5;
+}
+
+function renderGameBar() {
+  const el = document.getElementById('gameBar');
+  if (!el) return;
+  const pts = gamePoints();
+  const level = 1 + Math.floor(pts / 100);
+  const into = pts % 100;
+  const weeks = new Set([
+    ...decisionLog.map(d => getISOWeekKey(d.isoDate)),
+    ...historyLog.map(h => getISOWeekKey(h.isoDate)),
+  ]).size;
+  el.innerHTML = `
+    <div class="card" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;">
+      <div><strong>Level ${level}</strong> · ${pts} points · ${weeks} week${weeks === 1 ? '' : 's'} reviewed</div>
+      <div style="flex:1;min-width:140px;background:var(--paper-deep);border:2px solid var(--plum);border-radius:4px;height:12px;overflow:hidden;">
+        <div style="width:${into}%;height:100%;background:var(--plum);"></div>
+      </div>
+      <div style="font-size:0.8rem;color:var(--muted);">+10 per decision · +20 per attended event · +5 per rating</div>
+    </div>`;
+}
+
 // --- Human-in-the-loop: the agent proposes, and a person decides when it is unsure or the stakes are high ---
 function saveDecisionLog() { localStorage.setItem(STORAGE_D, JSON.stringify(decisionLog)); }
 
@@ -1063,6 +1090,7 @@ function renderAgentSummary() {
   const el = document.getElementById('agentSummary');
   if (!el) return;
   if (!queue.length) { el.innerHTML = ''; return; }
+  renderGameBar();
   const rows = buildRows();
   const goCount = rows.filter(r => r.final === 'GO').length;
   const waiting = rows.filter(r => r.gate.length && !r.ev.humanVerdict).length;
@@ -1093,6 +1121,16 @@ function renderAgentSummary() {
         </li>`).join('')}
       </ol>
       ${decided ? `<p style="color:var(--muted);font-size:0.85rem;">Diary: you have decided ${decided} time${decided === 1 ? '' : 's'} and agreed with the agent ${agreed} time${agreed === 1 ? '' : 's'}.</p>` : ''}
+      <h2 style="margin-top:1rem;">Team report</h2>
+      <div class="grid">${[
+        ['🔍 Scout', `read ${rows.length} invite${rows.length === 1 ? '' : 's'}`],
+        ['🧮 Scorekeeper', 'scored each one on value and logistics'],
+        ['⚖️ Judge', `would go to ${goCount}`],
+        ['🚦 Gatekeeper', waiting ? `${waiting} need${waiting === 1 ? 's' : ''} your call` : 'nothing needs your call'],
+        ['🗓️ Planner', `locked ${lastPlans.reduce((n, p) => n + p.locked.length, 0)} this week`],
+        ['📔 Diary', `${decided} decision${decided === 1 ? '' : 's'} logged`],
+        ['✍️ Storyteller', 'wrote the plain-English reasons above'],
+      ].map(([who, what]) => `<div class="card" style="margin:0;"><strong>${who}</strong><div style="font-size:0.85rem;">${what}</div></div>`).join('')}</div>
       <p style="color:var(--muted);font-size:0.85rem;">Clear, confident calls are made automatically. Anything unsure, borderline, or paid waits for you. The weekly plan below locks at most two events per ISO week.</p>
     </div>`;
 }
@@ -1111,6 +1149,7 @@ function humanDecide(id, verdict) {
   saveQueue();
   runSchedule();
   renderAgentSummary();
+  renderGameBar();
   toast(`Recorded: ${verdict}`);
 }
 
