@@ -87,6 +87,31 @@
     .toast { position: fixed; bottom: 1rem; right: 1rem; background: var(--plum); color: var(--paper); padding: 0.6rem 1rem; border-radius: 4px; font-weight: 700; font-size: 0.85rem; display: none; z-index: 99; box-shadow: 0 4px 10px rgba(43,26,16,.4); }
     .toast.err { background: var(--ink); color: var(--paper); }
     @media (max-width: 600px) { .paper { padding: 0.6rem; } h1 { font-size: 1.1rem; } }
+
+    /* ---- Cohesion pass: centred text, one palette for every field and scrollbar ---- */
+    .paper { text-align: center; scrollbar-width: thin; scrollbar-color: var(--plum) var(--paper-deep); scrollbar-gutter: stable; }
+    .paper::-webkit-scrollbar { width: 10px; }
+    .paper::-webkit-scrollbar-track { background: var(--paper-deep); border-radius: 6px; }
+    .paper::-webkit-scrollbar-thumb, .paper::-webkit-scrollbar-thumb:hover, .paper::-webkit-scrollbar-thumb:active {
+      background: var(--plum); border-radius: 6px; border: 2px solid var(--paper-deep);
+    }
+    header { justify-content: center; text-align: center; }
+    .tabs, .btn-row { justify-content: center; }
+    .field-label { text-align: center; }
+    .reasons, .row-item, .blurb-text { text-align: left; }
+    textarea, input[type="text"], input[type="date"], select {
+      background: var(--paper-light); color: var(--ink); border: 1.5px solid var(--leopard);
+      border-radius: 4px; font-family: Georgia, "Times New Roman", serif; text-align: left;
+      color-scheme: light; scrollbar-color: var(--plum) var(--paper-deep);
+    }
+    ::placeholder { color: var(--ink-soft); opacity: 0.75; }
+    textarea:focus, input:focus, select:focus { outline: 2px solid var(--plum); outline-offset: 1px; }
+    select {
+      appearance: none; -webkit-appearance: none; padding-right: 2rem;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236E1B2E' stroke-width='2'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 0.7rem center; background-size: 12px 8px;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: none; opacity: 0.85; cursor: pointer; }
   </style>
 </head>
 <body>
