@@ -75,6 +75,18 @@ Tag each invite with hashtags to set its judgment calls, since the shared checkb
 
 The agent is rules-based. It follows the same fixed rules as the Python engine and doesn't call a language model, so it needs no API key.
 
+### You make the call when it matters (browser app)
+
+The agent decides on its own only when it's confident and the stakes are low. It stops for you in three cases:
+
+- **Unsure parse:** a field it had to guess (see *Checking its own guesses* below).
+- **Borderline score:** the verdict is MAYBE, a score between 50 and 74.
+- **Paid event:** spending money is high stakes.
+
+When it stops, you choose **Approve: go**, **Hold**, or **Skip**, and you can add a short reason. Each choice goes into a **decision log**, and the summary shows how often you agreed with the agent. The log is saved with your backup file. Full events (CANNOT REGISTER) don't need a decision, because there's nothing to register for.
+
+The Python engine doesn't have this approval step yet.
+
 ### How it decided (browser app)
 
 When you click **Optimize Schedule**, the **How it decided** panel walks through each queued event in three steps: **Read the invite** (what it found in the text and where it had to guess), **Score it** (every point and why), and **Decide** (the verdict, with a plain-English explanation).

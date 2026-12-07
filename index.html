@@ -274,6 +274,8 @@ const STORAGE_Q = 'tsegereda_queue_v62';
 const STORAGE_H = 'tsegereda_history_v62';
 let queue = JSON.parse(localStorage.getItem(STORAGE_Q) || '[]');
 let historyLog = JSON.parse(localStorage.getItem(STORAGE_H) || '[]');
+const STORAGE_D = 'tsegereda_decisions_v1';
+let decisionLog = JSON.parse(localStorage.getItem(STORAGE_D) || '[]');
 let lastPlans = [];
 const blurbVariantIndex = {};
 
@@ -821,7 +823,7 @@ function renderThinking(evs) {
     const step2 = `<ul class="reasons">${valueRes.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`
       + `<ul class="reasons">${Object.keys(d.rub.parts).map(k => `<li>${esc(RUBRIC_LABELS[k].name)}: ${d.rub.parts[k]} of ${RUBRIC_WEIGHTS[k]} pts</li>`).join('')}</ul>`;
     const step3 = `<p><span class="badge">${esc(d.verdict)}</span> <strong>${d.blended}/100</strong></p>`
-      + `<p>${esc(ex.headline)}</p><p>${esc(ex.why.join(' '))}</p><p>${esc(ex.how)}</p>`;
+      + `<p>${esc(ex.headline)}</p><p>${esc(ex.why.join(' '))}</p><p>${esc(ex.how)}</p>${ev.humanVerdict ? `<p><em>You decided: ${esc(ev.humanVerdict)}.</em></p>` : ''}`;
     return `
     <div class="card think-card">
       <strong>${esc(ev.name)}</strong>
@@ -1032,28 +1034,84 @@ function runAgent() {
   saveQueue();
   runSchedule();
 
-  // Plain-English ranking at the top: GO first, then MAYBE, SKIP, and CANNOT REGISTER.
+  renderAgentSummary();
+  toast(`Agent read ${queue.length} invite${queue.length === 1 ? '' : 's'}`);
+}
+
+// --- Human-in-the-loop: the agent proposes, and a person decides when it is unsure or the stakes are high ---
+function saveDecisionLog() { localStorage.setItem(STORAGE_D, JSON.stringify(decisionLog)); }
+
+// Why an event needs a person: an unsure field, a borderline score, or a paid (high-stakes) event.
+function gateReasons(ev, d) {
+  if (d.verdict === 'CANNOT REGISTER') return [];
+  const why = uncertainReasons(ev);
+  if (d.verdict === 'MAYBE') why.push('Borderline score: it sits between 50 and 74.');
+  if (ev.cost === 'paid') why.push('Paid event: spending money is high stakes.');
+  return why;
+}
+
+function buildRows() {
   const order = { 'GO': 0, 'MAYBE': 1, 'SKIP': 2, 'CANNOT REGISTER': 3 };
-  const rows = batch.map(ev => {
+  return queue.map(ev => {
     const v = scoreSingleEvent(ev);
     const d = decideEvent(v, ev);
-    return { ev, d, ex: explainDecision(ev, v, d) };
-  }).sort((a, b) => (order[a.d.verdict] - order[b.d.verdict]) || (b.d.blended - a.d.blended));
+    return { ev, d, ex: explainDecision(ev, v, d), gate: gateReasons(ev, d), final: ev.humanVerdict || d.verdict };
+  }).sort((a, b) => (order[a.final] - order[b.final]) || (b.d.blended - a.d.blended));
+}
 
-  const goCount = rows.filter(r => r.d.verdict === 'GO').length;
-  document.getElementById('agentSummary').innerHTML = `
+function renderAgentSummary() {
+  const el = document.getElementById('agentSummary');
+  if (!el) return;
+  if (!queue.length) { el.innerHTML = ''; return; }
+  const rows = buildRows();
+  const goCount = rows.filter(r => r.final === 'GO').length;
+  const waiting = rows.filter(r => r.gate.length && !r.ev.humanVerdict).length;
+  const decided = decisionLog.length;
+  const agreed = decisionLog.filter(x => x.agent === x.human).length;
+  el.innerHTML = `
     <div class="card" style="border-left:4px solid var(--plum);">
       <h2>What the agent recommends</h2>
-      <p>I read ${rows.length} invite${rows.length === 1 ? '' : 's'} and would go to ${goCount} of them. Here is my order:</p>
+      <p>I read ${rows.length} invite${rows.length === 1 ? '' : 's'} and would go to ${goCount}.${waiting ? ` ${waiting} ${waiting === 1 ? 'needs' : 'need'} your call.` : ''}</p>
       <ol>${rows.map(r => `
-        <li style="margin-bottom:0.4rem;"><span class="badge">${esc(r.d.verdict)}</span>
-          <strong>${esc(r.ev.name)}</strong> (${r.d.blended}/100). ${esc(r.ex.headline)}
+        <li style="margin-bottom:0.6rem;">
+          <span class="badge">${esc(r.final)}</span>
+          <strong>${esc(r.ev.name)}</strong> (${r.d.blended}/100)
+          ${r.ev.humanVerdict ? '<span class="tag">you decided</span>' : ''}
+          <div>${esc(r.ex.headline)}</div>
           <div style="color:var(--muted);font-size:0.85rem;">${esc(r.ex.why.join(' '))}</div>
+          ${r.gate.length && !r.ev.humanVerdict ? `
+            <div class="card" style="background:var(--paper-deep);margin:0.4rem 0 0;">
+              <div style="font-weight:700;">Your call</div>
+              <div style="font-size:0.85rem;">Why I'm asking: ${esc(r.gate.join(' '))}</div>
+              <input id="why-${r.ev.id}" type="text" placeholder="Why? (optional, saved to the log)" style="margin:0.4rem 0;">
+              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                <button class="btn-primary btn-sm" onclick="humanDecide('${r.ev.id}','GO')">Approve: go</button>
+                <button class="btn-ghost btn-sm" onclick="humanDecide('${r.ev.id}','MAYBE')">Hold</button>
+                <button class="btn-ghost btn-sm" onclick="humanDecide('${r.ev.id}','SKIP')">Skip</button>
+              </div>
+            </div>` : ''}
         </li>`).join('')}
       </ol>
-      <p style="color:var(--muted);font-size:0.85rem;">The weekly plan below locks at most two events per ISO week. Expand the steps above to see each decision.</p>
+      ${decided ? `<p style="color:var(--muted);font-size:0.85rem;">Decision log: you have decided ${decided} time${decided === 1 ? '' : 's'} and agreed with the agent ${agreed} time${agreed === 1 ? '' : 's'}.</p>` : ''}
+      <p style="color:var(--muted);font-size:0.85rem;">Clear, confident calls are made automatically. Anything unsure, borderline, or paid waits for you. The weekly plan below locks at most two events per ISO week.</p>
     </div>`;
-  toast(`Agent read ${rows.length} invite${rows.length === 1 ? '' : 's'}`);
+}
+
+// Records your decision on one event, keeps the agent's view next to it, and re-renders.
+function humanDecide(id, verdict) {
+  const ev = queue.find(e => e.id === id);
+  if (!ev) { toast('Event not found', true); return; }
+  const box = document.getElementById(`why-${id}`);
+  const reason = box ? box.value.trim() : '';
+  const agent = decideEvent(scoreSingleEvent(ev), ev).verdict;
+  ev.humanVerdict = verdict;
+  decisionLog = decisionLog.filter(x => x.id !== id);
+  decisionLog.push({ id, name: ev.name, isoDate: ev.isoDate, agent, human: verdict, reason, at: new Date().toISOString() });
+  saveDecisionLog();
+  saveQueue();
+  runSchedule();
+  renderAgentSummary();
+  toast(`Recorded: ${verdict}`);
 }
 
 function addEvent() {
@@ -1253,7 +1311,7 @@ function renderHistory() {
 }
 
 function exportBackup() {
-  const blob = new Blob([JSON.stringify({ version: '6.3', schemaVersion: 2, queue, historyLog }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ version: '6.3', schemaVersion: 2, queue, historyLog, decisionLog }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'tsegereda_event_optimizer_v6_3_backup.json';
@@ -1279,6 +1337,10 @@ function importBackup() {
         }
         if (Array.isArray(data.historyLog)) {
           historyLog = data.historyLog.filter(item => item && typeof item.eventName === 'string' && typeof item.isoDate === 'string');
+        }
+        if (Array.isArray(data.decisionLog)) {
+          decisionLog = data.decisionLog.filter(item => item && typeof item.id === 'string');
+          saveDecisionLog();
         }
         saveQueue();
         saveHistory();
