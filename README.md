@@ -62,6 +62,19 @@ A separate 0–100 check for the practical side of an invite. It does not change
 
 Two gates override the number. A full event is **CANNOT REGISTER**, because only the waitlist is open. An event the value rules reject (for example, a hard conflict or the energy check) is **SKIP**.
 
+### Agent mode (browser app)
+
+Paste every invite you want to compare into the **Agent** box, one after another, or separated by `---`. Click **Run the agent**. The app splits the text into invites, reads each one, scores it, decides, and plans the week. It shows a ranked recommendation at the top and replaces the current queue.
+
+Tag each invite with hashtags to set its judgment calls, since the shared checkboxes don't apply in agent mode:
+
+- `#founders`: high-leverage people or hosts (+20)
+- `#output`: a concrete build or deal (+20)
+- `#familiar`: an organization you already know
+- `#topic:your-tag`: the topic tag for fatigue checks
+
+The agent is rules-based. It follows the same fixed rules as the Python engine and doesn't call a language model, so it needs no API key.
+
 ### How it decided (browser app)
 
 When you click **Optimize Schedule**, the **How it decided** panel walks through each queued event in three steps: **Read the invite** (what it found in the text and where it had to guess), **Score it** (every point and why), and **Decide** (the verdict, with a plain-English explanation).
