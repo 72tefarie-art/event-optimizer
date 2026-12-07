@@ -176,7 +176,7 @@
   <header>
     <div>
       <h1>@Tsegereda — Event Optimizer · Week Quest</h1>
-      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3 · build 2026-12-07 (7 fixes)</div>
+      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3 · build 2026-12-07 (8 fixes)</div>
     </div>
     <div style="display:flex;gap:0.4rem;">
       <button class="btn-ghost btn-sm" onclick="exportBackup()">Export JSON</button>
@@ -537,6 +537,9 @@ function detectHost(lines) {
   if (pres !== -1 && lines[pres + 1]) return { name: lines[pres + 1], conf: 1.0 };
   const hosted = lines.findIndex(l => /^hosted by$/i.test(l));
   if (hosted !== -1 && lines[hosted + 1]) return { name: lines[hosted + 1], conf: 0.9 };
+  // A paste that lost the header still has "You are invited by [name]" on the invite.
+  const inv = lines.find(l => /^you are invited by\s+\S/i.test(l));
+  if (inv) return { name: inv.replace(/^you are invited by\s+/i, '').trim(), conf: 0.6 };
   return null;
 }
 
