@@ -906,12 +906,24 @@ function renderThinking(evs) {
 // --- ISO Multi-Week Optimizer ---
 function optimizeSingleWeek(weekLabel, weekEvents) {
   const qualifying = [], evicted = [], rejected = [];
+  // The planner uses the same blended decision the agent shows, so a full event is never locked.
   weekEvents.forEach(ev => {
     const res = scoreSingleEvent(ev);
-    res.status === 'REJECTED' ? rejected.push(res) : qualifying.push(res);
+    res.decision = decideEvent(res, ev);
+    res.blended = res.decision.blended;
+    if (res.status === 'REJECTED') { rejected.push(res); return; }
+    if (res.decision.verdict === 'CANNOT REGISTER' || res.decision.verdict === 'SKIP') {
+      res.status = res.decision.verdict === 'CANNOT REGISTER' ? 'CANNOT_REGISTER' : 'SKIP';
+      res.reasons.push(res.decision.verdict === 'CANNOT REGISTER'
+        ? 'Full: waitlist only, so it cannot be locked.'
+        : `Blended ${res.blended}/100 is below the go/maybe line.`);
+      evicted.push(res);
+      return;
+    }
+    qualifying.push(res);
   });
 
-  qualifying.sort((a, b) => (b.score - a.score) || (b.ev.exclusivity - a.ev.exclusivity));
+  qualifying.sort((a, b) => (b.blended - a.blended) || (b.ev.exclusivity - a.ev.exclusivity));
 
   // Review flags: uncertain fields, plus close calls among the top three contenders
   qualifying.forEach(item => { item.review = uncertainReasons(item.ev); });
@@ -920,9 +932,9 @@ function optimizeSingleWeek(weekLabel, weekEvents) {
   for (let i = 0; i < contenders.length; i++) {
     for (let j = i + 1; j < contenders.length; j++) {
       const a = contenders[i], b = contenders[j];
-      if (Math.abs(a.score - b.score) >= CLOSE_CALL_POINTS) continue;
-      if (!a.ev.confirmed) a.review.push(`Close call: within ${CLOSE_CALL_POINTS} pts of "${b.ev.name}" (${b.score} vs ${a.score}).`);
-      if (!b.ev.confirmed) b.review.push(`Close call: within ${CLOSE_CALL_POINTS} pts of "${a.ev.name}" (${a.score} vs ${b.score}).`);
+      if (Math.abs(a.blended - b.blended) >= CLOSE_CALL_POINTS) continue;
+      if (!a.ev.confirmed) a.review.push(`Close call: within ${CLOSE_CALL_POINTS} pts of "${b.ev.name}" (${b.blended} vs ${a.blended}).`);
+      if (!b.ev.confirmed) b.review.push(`Close call: within ${CLOSE_CALL_POINTS} pts of "${a.ev.name}" (${a.blended} vs ${b.blended}).`);
     }
   }
 
@@ -932,7 +944,7 @@ function optimizeSingleWeek(weekLabel, weekEvents) {
     const key = `${item.ev.isoDate}_${item.ev.timeSlot}`;
     if (slotWinners[key]) {
       item.status = 'EVICTED_COLLISION';
-      item.reasons.push(`Lost ${item.ev.isoDate} (${item.ev.timeSlot}) collision to "${slotWinners[key].ev.name}" (${slotWinners[key].score}/100).`);
+      item.reasons.push(`Lost ${item.ev.isoDate} (${item.ev.timeSlot}) collision to "${slotWinners[key].ev.name}" (${slotWinners[key].blended}/100).`);
       evicted.push(item);
     } else {
       slotWinners[key] = item;
@@ -945,7 +957,7 @@ function optimizeSingleWeek(weekLabel, weekEvents) {
   collisionFree.forEach(item => {
     if (locked.length >= 2) {
       item.status = 'EVICTED_WEEKLY_CAP';
-      item.reasons.push(`Weekly cap (2 events) reached; scored ${item.score}/100 vs. cutoff ${locked[locked.length - 1].score}/100.`);
+      item.reasons.push(`Weekly cap (2 events) reached; scored ${item.blended}/100 vs. cutoff ${locked[locked.length - 1].blended}/100.`);
       evicted.push(item);
       return;
     }
@@ -981,7 +993,7 @@ function runSchedule() {
     <div class="card ${cls}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
         <div>
-          <span class="badge">${x.score}/100 · ~${Math.round(pGood(x.score) * 100)}% likely good</span>
+          <span class="badge">${x.blended ?? x.score}/100 · ~${Math.round(pGood(x.blended ?? x.score) * 100)}% likely good</span>
           ${(x.review || []).length ? `<span class="tag" style="background:var(--paper-deep);">Review</span>` : ''}
           <strong>${esc(x.ev.name)}</strong>
           <span class="tag">${esc(x.ev.orgName)}</span>
