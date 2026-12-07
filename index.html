@@ -116,14 +116,45 @@
       background-repeat: no-repeat; background-position: right 0.7rem center; background-size: 12px 8px;
     }
     input[type="date"]::-webkit-calendar-picker-indicator { filter: none; opacity: 0.85; cursor: pointer; }
+
+    /* ---- Game skin: a simulator HUD over the same rules and palette ---- */
+    :root { --gold: #E8C36A; --hud-dark: #2B1A10; }
+    h1 { font-family: "Courier New", Courier, monospace; font-size: 1.25rem; letter-spacing: 0.05em; text-transform: uppercase; }
+    .sub { font-family: "Courier New", Courier, monospace; font-style: normal; font-size: 0.74rem; letter-spacing: 0.03em; }
+    h2 { font-family: "Courier New", Courier, monospace; }
+    .panel, .card, .row-item, .duel-box, .blurb-box { box-shadow: 3px 3px 0 var(--ink); }
+    .card, .row-item { border: 2px solid var(--ink); }
+    button, .tab { box-shadow: 0 3px 0 var(--ink); transition: transform .08s ease, box-shadow .08s ease; }
+    button:active, .tab:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+    .tab { text-transform: uppercase; letter-spacing: 0.03em; font-size: 0.8rem; border-color: var(--ink); }
+    .tab.active { border-color: var(--ink); }
+    .week-banner { font-family: "Courier New", Courier, monospace; text-transform: uppercase; letter-spacing: 0.05em; border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+
+    /* HUD: the level bar at the top of the game */
+    .hud { background: var(--hud-dark); color: var(--paper); border: 2px solid var(--ink); border-radius: 6px;
+      padding: 0.75rem 0.9rem; margin: 0.25rem 0 1rem; box-shadow: 4px 4px 0 var(--plum);
+      font-family: "Courier New", Courier, monospace; text-align: left; }
+    .hud-top { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; font-size: 0.82rem; }
+    .hud-level { color: var(--gold); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .hud-bar { margin-top: 0.55rem; height: 16px; border: 2px solid var(--paper); padding: 2px; background: #140c06; }
+    .hud-fill { height: 100%; background: var(--gold);
+      background-image: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--hud-dark) calc(10% - 2px) 10%); }
+    .hud-note { font-size: 0.72rem; opacity: 0.85; margin-top: 0.45rem; }
+    .hud-cursor::after { content: "\25AE"; color: var(--gold); margin-left: 0.25rem; animation: blink 1s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* Team report: each agent is a character card */
+    .char { margin: 0; text-align: left; }
+    .char strong { display: block; font-family: "Courier New", Courier, monospace; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.04em; color: var(--plum); }
+    .char-what { font-size: 0.85rem; margin-top: 0.25rem; }
   </style>
 </head>
 <body>
 <div class="stage"><div class="paper">
   <header>
     <div>
-      <h1>@Tsegereda — Event Optimizer v6.3</h1>
-      <div class="sub">ISO Multi-Week Grouping • Org Saturation • Topic Fatigue • 12-Mo ROI Learning</div>
+      <h1>@Tsegereda — Event Optimizer · Week Quest</h1>
+      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3</div>
     </div>
     <div style="display:flex;gap:0.4rem;">
       <button class="btn-ghost btn-sm" onclick="exportBackup()">Export JSON</button>
@@ -1056,12 +1087,14 @@ function renderGameBar() {
     ...historyLog.map(h => getISOWeekKey(h.isoDate)),
   ]).size;
   el.innerHTML = `
-    <div class="card" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;">
-      <div><strong>Level ${level}</strong> · ${pts} points · ${weeks} week${weeks === 1 ? '' : 's'} reviewed</div>
-      <div style="flex:1;min-width:140px;background:var(--paper-deep);border:2px solid var(--plum);border-radius:4px;height:12px;overflow:hidden;">
-        <div style="width:${into}%;height:100%;background:var(--plum);"></div>
+    <div class="hud">
+      <div class="hud-top">
+        <span class="hud-level">Level ${level}</span>
+        <span>${pts} XP · ${weeks} week${weeks === 1 ? '' : 's'} cleared</span>
       </div>
-      <div style="font-size:0.8rem;color:var(--muted);">+10 per decision · +20 per attended event · +5 per rating</div>
+      <div class="hud-bar" aria-label="${into} of 100 XP to next level"><div class="hud-fill" style="width:${into}%;"></div></div>
+      <div class="hud-note">${100 - into} XP to Level ${level + 1} <span class="hud-cursor"></span></div>
+      <div class="hud-note">+10 XP per decision · +20 per attended event · +5 per rating</div>
     </div>`;
 }
 
@@ -1130,7 +1163,7 @@ function renderAgentSummary() {
         ['🗓️ Planner', `locked ${lastPlans.reduce((n, p) => n + p.locked.length, 0)} this week`],
         ['📔 Diary', `${decided} decision${decided === 1 ? '' : 's'} logged`],
         ['✍️ Storyteller', 'wrote the plain-English reasons above'],
-      ].map(([who, what]) => `<div class="card" style="margin:0;"><strong>${who}</strong><div style="font-size:0.85rem;">${what}</div></div>`).join('')}</div>
+      ].map(([who, what]) => `<div class="card char"><strong>${who}</strong><div class="char-what">${what}</div></div>`).join('')}</div>
       <p style="color:var(--muted);font-size:0.85rem;">Clear, confident calls are made automatically. Anything unsure, borderline, or paid waits for you. The weekly plan below locks at most two events per ISO week.</p>
     </div>`;
 }
