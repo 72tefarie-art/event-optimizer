@@ -5,58 +5,94 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>@Tsegereda — Event Optimizer v6.3</title>
   <style>
+    /* Palette taken from the picture: cream paper, leopard tan, burgundy (lips and lilies). */
     :root {
-      --bg: #0d1117; --card: #161b22; --card-alt: #010409; --border: #30363d;
-      --text: #e6edf3; --muted: #8b949e; --green: #3fb950; --yellow: #d29922;
-      --red: #f85149; --accent: #58a6ff; --purple: #bc8cff;
+      --paper: #F4E6CF;        /* cream lace paper */
+      --paper-light: #FBF4E8;  /* inputs and cards */
+      --paper-deep: #EAD5B2;   /* badges and tags */
+      --leopard: #B98B5C;      /* leopard tan */
+      --plum: #6E1B2E;         /* burgundy: lips, lilies, buttons */
+      --ink: #2B1A10;          /* dark brown from the leopard spots: text */
+      --ink-soft: #6B4A36;
+      --border: #6E1B2E;
     }
     * { box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); max-width: 880px; margin: 1.75rem auto; padding: 0 1rem 4rem; line-height: 1.5; }
-    header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; }
-    h1 { font-size: 1.35rem; margin: 0; }
-    .sub { color: var(--muted); font-size: 0.85rem; }
+    body {
+      font-family: Georgia, "Times New Roman", serif; color: var(--ink);
+      background-color: var(--leopard);
+      background-image:
+        radial-gradient(ellipse 34px 22px at 22px 30px, var(--ink) 55%, transparent 60%),
+        radial-gradient(ellipse 22px 15px at 92px 84px, var(--ink) 55%, transparent 60%),
+        radial-gradient(ellipse 30px 18px at 150px 26px, #8a5e38 55%, transparent 60%),
+        radial-gradient(ellipse 18px 12px at 58px 134px, var(--ink) 55%, transparent 60%),
+        radial-gradient(ellipse 26px 17px at 128px 150px, #8a5e38 55%, transparent 60%);
+      background-size: 180px 170px;
+      background-attachment: fixed;
+      max-width: 880px; margin: 1.75rem auto; padding: 0 1rem 4rem; line-height: 1.5;
+    }
+    header {
+      position: relative; display: flex; justify-content: space-between; align-items: baseline;
+      flex-wrap: wrap; gap: 0.5rem; margin: 1.6rem 0 1.1rem; padding: 1.4rem 1.6rem;
+      background: var(--paper); border: 3px double var(--plum); border-radius: 4px;
+      box-shadow: inset 0 0 0 8px var(--paper), inset 0 0 0 9px var(--plum), 0 8px 18px rgba(43,26,16,.4);
+    }
+    header::before {                      /* metal clipboard clip */
+      content: ""; position: absolute; top: -30px; left: 50%; transform: translateX(-50%);
+      width: 170px; height: 42px; border-radius: 8px 8px 4px 4px;
+      background: linear-gradient(#f7f7f7, #9d9d9d 40%, #e4e4e4 60%, #8c8c8c);
+      box-shadow: 0 3px 5px rgba(0,0,0,.4);
+    }
+    .deco { position: absolute; pointer-events: none; }
+    .deco-lily-tl { top: -22px; left: -26px; width: 64px; height: 64px; }
+    .deco-lily-br { bottom: -26px; right: -22px; width: 70px; height: 70px; }
+    .deco-lips { bottom: -26px; left: 14px; width: 80px; height: 54px; }
+    h1 { font-size: 1.45rem; margin: 0; color: var(--plum); font-weight: normal; letter-spacing: 0.01em; }
+    .sub { color: var(--ink-soft); font-size: 0.84rem; font-style: italic; }
     .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
-    .tab { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 0.5rem 0.95rem; border-radius: 6px; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
-    .tab.active { background: var(--accent); color: #0d1117; border-color: var(--accent); }
+    .tab { background: var(--paper); border: 2px solid var(--plum); color: var(--plum); padding: 0.5rem 0.95rem; border-radius: 4px; font-weight: 700; font-size: 0.88rem; cursor: pointer; font-family: inherit; }
+    .tab.active { background: var(--plum); color: var(--paper); }
     .view { display: none; }
     .view.active { display: block; }
-    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1.15rem; margin-bottom: 1.25rem; }
+    .panel { background: var(--paper); border: 3px double var(--plum); border-radius: 6px; padding: 1.15rem; margin-bottom: 1.25rem; box-shadow: 0 6px 14px rgba(43,26,16,.35); }
     textarea, input[type="text"], input[type="date"], select {
-      background: var(--card-alt); color: var(--text); border: 1px solid var(--border);
-      border-radius: 6px; padding: 0.5rem 0.65rem; font-family: inherit; font-size: 0.88rem; width: 100%;
+      background: var(--paper-light); color: var(--ink); border: 1.5px solid var(--leopard);
+      border-radius: 4px; padding: 0.5rem 0.65rem; font-family: inherit; font-size: 0.88rem; width: 100%;
     }
     textarea { height: 135px; resize: vertical; margin-bottom: 0.75rem; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.65rem; margin-bottom: 0.85rem; font-size: 0.84rem; }
-    .field-label { color: var(--muted); font-size: 0.78rem; margin-bottom: 3px; display: block; }
-    label.chk { display: flex; align-items: center; gap: 0.45rem; background: var(--card-alt); padding: 0.5rem 0.65rem; border-radius: 6px; border: 1px solid var(--border); cursor: pointer; font-size: 0.83rem; }
+    .field-label { color: var(--ink-soft); font-size: 0.78rem; margin-bottom: 3px; display: block; font-style: italic; }
+    label.chk { display: flex; align-items: center; gap: 0.45rem; background: var(--paper-light); padding: 0.5rem 0.65rem; border-radius: 4px; border: 1.5px solid var(--leopard); cursor: pointer; font-size: 0.83rem; }
     .btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.85rem; }
-    button { cursor: pointer; border: none; border-radius: 6px; padding: 0.55rem 1rem; font-weight: 600; font-size: 0.86rem; }
-    .btn-primary { background: var(--accent); color: #0d1117; }
-    .btn-run { background: var(--green); color: #0d1117; }
-    .btn-purple { background: var(--purple); color: #0d1117; }
-    .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+    button { cursor: pointer; border: none; border-radius: 4px; padding: 0.55rem 1rem; font-weight: 700; font-size: 0.86rem; font-family: inherit; }
+    .btn-primary { background: var(--plum); color: var(--paper); }
+    .btn-run { background: var(--leopard); color: var(--ink); border: 2px solid var(--ink); }
+    .btn-purple { background: var(--ink); color: var(--paper); }
+    .btn-ghost { background: transparent; border: 2px solid var(--plum); color: var(--plum); }
     .btn-sm { padding: 0.25rem 0.55rem; font-size: 0.78rem; }
-    .row-item { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; background: var(--card-alt); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 0.5rem; font-size: 0.86rem; flex-wrap: wrap; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0.95rem 1rem; margin-bottom: 0.75rem; }
-    .locked { border-left: 4px solid var(--green); }
-    .evicted { border-left: 4px solid var(--yellow); }
-    .rejected { border-left: 4px solid var(--muted); opacity: 0.82; }
-    .badge { font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 4px; background: #21262d; margin-right: 0.4rem; }
-    .tag { font-size: 0.74rem; padding: 0.12rem 0.45rem; border-radius: 99px; background: #1f2937; color: var(--accent); margin-left: 0.35rem; }
-    .reasons { margin: 0.45rem 0 0 1.1rem; padding: 0; color: var(--muted); font-size: 0.82rem; }
-    .blurb-box { margin-top: 0.75rem; padding: 0.6rem 0.75rem; background: var(--card-alt); border: 1px dashed var(--border); border-radius: 6px; font-size: 0.83rem; display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-    .blurb-text { color: #c9d1d9; flex: 1; min-width: 220px; }
-    h2 { font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 1.5rem 0 0.65rem; }
-    .week-banner { background: #1c2128; border: 1px solid var(--border); padding: 0.55rem 0.85rem; border-radius: 6px; font-weight: 700; color: var(--accent); margin: 1.5rem 0 0.75rem; }
-    .duel-box { border: 1px solid var(--purple); background: #161b22; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
-    .stars button { background: #21262d; color: var(--muted); padding: 0.2rem 0.45rem; margin-left: 2px; font-size: 0.78rem; }
-    .stars button.on { background: var(--yellow); color: #0d1117; }
-    .toast { position: fixed; bottom: 1rem; right: 1rem; background: var(--green); color: #0d1117; padding: 0.6rem 1rem; border-radius: 6px; font-weight: 600; font-size: 0.85rem; display: none; z-index: 99; }
-    .toast.err { background: var(--red); color: #fff; }
+    .row-item { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; background: var(--paper-light); border: 1.5px solid var(--leopard); border-radius: 4px; margin-bottom: 0.5rem; font-size: 0.86rem; flex-wrap: wrap; }
+    .card { background: var(--paper-light); border: 1.5px solid var(--leopard); border-radius: 4px; padding: 0.95rem 1rem; margin-bottom: 0.75rem; }
+    .locked { border-left: 6px solid var(--plum); }
+    .evicted { border-left: 6px solid var(--leopard); }
+    .rejected { border-left: 6px solid var(--ink-soft); opacity: 0.85; }
+    .badge { font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 3px; background: var(--paper-deep); margin-right: 0.4rem; }
+    .tag { font-size: 0.74rem; padding: 0.12rem 0.45rem; border-radius: 99px; background: var(--paper-deep); color: var(--plum); margin-left: 0.35rem; }
+    .reasons { margin: 0.45rem 0 0 1.1rem; padding: 0; color: var(--ink-soft); font-size: 0.82rem; }
+    .blurb-box { margin-top: 0.75rem; padding: 0.6rem 0.75rem; background: var(--paper); border: 1.5px dashed var(--plum); border-radius: 4px; font-size: 0.83rem; display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .blurb-text { color: var(--ink); flex: 1; min-width: 220px; }
+    h2 { font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--plum); margin: 1.5rem 0 0.65rem; border-bottom: 1px dotted var(--plum); padding-bottom: 0.2rem; }
+    .week-banner { background: var(--plum); color: var(--paper); padding: 0.55rem 0.85rem; border-radius: 4px; font-weight: 700; margin: 1.5rem 0 0.75rem; }
+    .duel-box { border: 2px solid var(--plum); background: var(--paper); border-radius: 6px; padding: 1rem; margin-top: 1rem; }
+    .stars button { background: var(--paper-deep); color: var(--ink-soft); padding: 0.2rem 0.45rem; margin-left: 2px; font-size: 0.78rem; }
+    .stars button.on { background: var(--plum); color: var(--paper); }
+    .toast { position: fixed; bottom: 1rem; right: 1rem; background: var(--plum); color: var(--paper); padding: 0.6rem 1rem; border-radius: 4px; font-weight: 700; font-size: 0.85rem; display: none; z-index: 99; box-shadow: 0 4px 10px rgba(43,26,16,.4); }
+    .toast.err { background: var(--ink); color: var(--paper); }
   </style>
 </head>
 <body>
   <header>
+    <span class="deco deco-lily-tl"><svg viewBox="0 0 60 60" width="100%" height="100%"><g fill="#F4E6CF" stroke="#6E1B2E" stroke-width="1.3"><g transform="rotate(0 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(72 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(144 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(216 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(288 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g></g><circle cx="30" cy="30" r="5" fill="#6E1B2E"/><circle cx="30" cy="30" r="2" fill="#F4E6CF"/></svg></span>
+    <span class="deco deco-lily-br"><svg viewBox="0 0 60 60" width="100%" height="100%"><g fill="#F4E6CF" stroke="#6E1B2E" stroke-width="1.3"><g transform="rotate(0 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(72 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(144 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(216 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g><g transform="rotate(288 30 30)"><ellipse cx="30" cy="14" rx="9" ry="16"/></g></g><circle cx="30" cy="30" r="5" fill="#6E1B2E"/><circle cx="30" cy="30" r="2" fill="#F4E6CF"/></svg></span>
+    <span class="deco deco-lips"><svg viewBox="0 0 80 54" width="100%" height="100%"><path d="M3 22 Q14 2 30 11 Q40 3 50 11 Q68 2 77 22 Q60 52 40 42 Q20 52 3 22Z" fill="#6E1B2E"/><path d="M12 24 Q40 34 68 24" stroke="#2B1A10" stroke-width="1.5" fill="none"/></svg></span>
     <div>
       <h1>@Tsegereda — Event Optimizer v6.3</h1>
       <div class="sub">ISO Multi-Week Grouping • Org Saturation • Topic Fatigue • 12-Mo ROI Learning</div>
@@ -674,7 +710,7 @@ function runSchedule() {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
         <div>
           <span class="badge">${x.score}/100 · ~${Math.round(pGood(x.score) * 100)}% likely good</span>
-          ${(x.review || []).length ? `<span class="tag" style="background:#fff3cd;">Review</span>` : ''}
+          ${(x.review || []).length ? `<span class="tag" style="background:var(--paper-deep);">Review</span>` : ''}
           <strong>${esc(x.ev.name)}</strong>
           <span class="tag">${esc(x.ev.orgName)}</span>
           ${x.ev.topicTag ? `<span class="tag">#${esc(x.ev.topicTag)}</span>` : ''}
@@ -687,7 +723,7 @@ function runSchedule() {
           </div>` : ''}
       </div>
       <ul class="reasons">${x.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
-      ${(x.review || []).length ? `<ul class="reasons" style="color:#8a6d00;">${x.review.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+      ${(x.review || []).length ? `<ul class="reasons" style="color:var(--ink);">${x.review.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       ${isLocked ? `
         <div id="blurb-box-${x.ev.id}" class="blurb-box" style="display:none;">
           <div id="blurb-text-${x.ev.id}" class="blurb-text"></div>
@@ -702,7 +738,7 @@ function runSchedule() {
   // Review panel: every scheduled event (locked or evicted) with open questions and not yet confirmed
   const flagged = lastPlans.flatMap(p => [...p.locked, ...p.evicted]).filter(x => (x.review || []).length && !x.ev.confirmed);
   const reviewPanel = flagged.length ? `
-    <div class="card" style="border-left:4px solid #d4a017;">
+    <div class="card" style="border-left:4px solid var(--leopard);">
       <h2>Review before deciding (${flagged.length})</h2>
       <p style="color:var(--muted);font-size:0.85rem;">Check these against the original invite. Correct the tier if needed, then confirm.</p>
       ${flagged.map(x => `
