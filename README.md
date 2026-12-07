@@ -33,6 +33,23 @@ It's for anyone who receives more invitations than they can attend and wants a c
 - **Weekly plan:** each ISO week (Monday to Sunday) gets at most two locked events. The planner avoids two events in the same time slot and avoids back-to-back evenings, except for Tier 1 private invites.
 - **Likelihood:** each score maps to a percentage using a fixed curve centred on 70 (70 is about 50%, 85 is about 87%, and 55 is about 13%).
 
+### Logistics rubric (Python engine)
+
+A separate 0–100 check for the practical side of an invite. It does not change the value score above. Each criterion is scored 0–10 and weighted:
+
+| Criterion | Weight | How it's scored |
+|---|---|---|
+| Seats | 20 | Open 10, unknown 5, full or waitlist 0 (gated: shown as "Waitlist only") |
+| Time and travel | 15 | Online 9, in person 6, minus 2 if over 2 hours |
+| Prep needed | 10 | Nothing 10, account only 8, software and an API key 4 |
+| Concrete output | 20 | Working build 9, plan 6, none 2 |
+| Cost | 10 | Free 10, paid 4 (no price shown counts as free) |
+| Host credibility | 10 | Your judgment, 0–10 |
+| Group size | 5 | 100+ attendees 8, 20–99 6, under 20 4, not shown 5 |
+| Goal fit | 10 | Your judgment against your current goal, 0–10 |
+
+`rubric_score(EventLogistics(...))` returns the total, a band, and the points from each criterion. The browser app doesn't have this rubric yet.
+
 ## Checking its own guesses
 
 The parser reads phrases from the invite text and makes an estimate for each field. Exact matches count as fully certain, loose matches are less certain, and missing fields fall back to a default. Any field below 0.7 confidence is flagged. So is any event that scores within 5 points of another top-three choice. Flagged events appear in the review panel, so you can check them before deciding.

@@ -774,6 +774,139 @@ def candidate_from_text(
 # The demo reads and writes its own log file (attendance_log.demo.json), so running it
 # never touches your real attendance_log.json.
 
+# ---------------------------------------------------------------------------
+# Logistics rubric: scores the practical side of an invite (can you get in,
+# what it costs in time and prep, what you walk away with). It runs alongside
+# the 0-100 value score above and does not change it. Each criterion is scored
+# 0-10; weight * score / 10 gives points out of 100.
+# ---------------------------------------------------------------------------
+
+RUBRIC_WEIGHTS: dict[str, int] = {
+    "seats": 20,        # can you actually register?
+    "time_travel": 15,  # hours, format and travel
+    "prep": 10,         # what you must set up or bring first
+    "output": 20,       # what you walk away with
+    "cost": 10,         # ticket price (no price shown counts as free)
+    "host": 10,         # host and instructor credibility (your judgment)
+    "group": 5,         # room size, for networking
+    "goal_fit": 10,     # fit with your current goal (your judgment)
+}
+assert sum(RUBRIC_WEIGHTS.values()) == 100
+
+
+class Seats(Enum):
+    OPEN = "open"
+    FULL_WAITLIST = "full_waitlist"
+    UNKNOWN = "unknown"
+
+
+class Format(Enum):
+    ONLINE = "online"
+    IN_PERSON = "in_person"
+
+
+class Prep(Enum):
+    NONE = "none"
+    ACCOUNT_ONLY = "account_only"
+    SOFTWARE_AND_KEY = "software_and_key"
+
+
+class Output(Enum):
+    WORKING_BUILD = "working_build"
+    PLAN = "plan"
+    NONE = "none"
+
+
+class Cost(Enum):
+    FREE = "free"
+    PAID = "paid"
+
+
+@dataclass(frozen=True)
+class EventLogistics:
+    name: str
+    seats: Seats = Seats.UNKNOWN
+    format: Format = Format.IN_PERSON
+    duration_hours: float = 2.0
+    prep: Prep = Prep.NONE
+    output: Output = Output.NONE
+    cost: Cost = Cost.FREE                 # no price shown = free
+    host_credibility: int = 5              # 0-10, from the host's bio
+    attendee_count: Optional[int] = None   # None = not shown on the page
+    goal_fit: int = 5                      # 0-10, against your current goal
+
+
+@dataclass
+class RubricResult:
+    name: str
+    total: float
+    band: str
+    parts: dict[str, float] = field(default_factory=dict)  # points out of each weight
+
+
+def _clamp10(value: int) -> int:
+    return max(0, min(10, int(value)))
+
+
+def rubric_score(e: EventLogistics) -> RubricResult:
+    """Scores logistics 0-100. A full or waitlist-only event is gated, not just scored low."""
+    scores: dict[str, int] = {}
+    scores["seats"] = {Seats.OPEN: 10, Seats.FULL_WAITLIST: 0, Seats.UNKNOWN: 5}[e.seats]
+
+    time_score = 9 if e.format == Format.ONLINE else 6
+    if e.duration_hours > 2.0:
+        time_score -= 2
+    scores["time_travel"] = max(0, time_score)
+
+    scores["prep"] = {Prep.NONE: 10, Prep.ACCOUNT_ONLY: 8, Prep.SOFTWARE_AND_KEY: 4}[e.prep]
+    scores["output"] = {Output.WORKING_BUILD: 9, Output.PLAN: 6, Output.NONE: 2}[e.output]
+    scores["cost"] = 10 if e.cost == Cost.FREE else 4
+    scores["host"] = _clamp10(e.host_credibility)
+
+    n = e.attendee_count
+    if n is None:
+        scores["group"] = 5
+    elif n >= 100:
+        scores["group"] = 8
+    elif n >= 20:
+        scores["group"] = 6
+    else:
+        scores["group"] = 4
+    scores["goal_fit"] = _clamp10(e.goal_fit)
+
+    parts = {k: RUBRIC_WEIGHTS[k] * v / 10 for k, v in scores.items()}
+    total = round(sum(parts.values()), 1)
+
+    if e.seats == Seats.FULL_WAITLIST:
+        band = "Waitlist only (cannot register now)"
+    elif total >= 85:
+        band = "Strong yes (85-100)"
+    elif total >= 70:
+        band = "Yes (70-84)"
+    elif total >= 55:
+        band = "Backup (55-69)"
+    else:
+        band = "No (<55)"
+    return RubricResult(e.name, total, band, parts)
+
+
+def _demo_logistics() -> list[EventLogistics]:
+    return [
+        EventLogistics(
+            name="AI Agents from Scratch (Dec 9)", seats=Seats.FULL_WAITLIST,
+            format=Format.IN_PERSON, duration_hours=2.5, prep=Prep.SOFTWARE_AND_KEY,
+            output=Output.WORKING_BUILD, cost=Cost.FREE, host_credibility=7,
+            attendee_count=122, goal_fit=5,
+        ),
+        EventLogistics(
+            name="Plan Your Next Move with AI (Dec 10)", seats=Seats.OPEN,
+            format=Format.ONLINE, duration_hours=1.5, prep=Prep.ACCOUNT_ONLY,
+            output=Output.PLAN, cost=Cost.FREE, host_credibility=8,
+            attendee_count=None, goal_fit=5,
+        ),
+    ]
+
+
 def _demo_seed_records() -> list[PastAttendanceRecord]:
     return [
         PastAttendanceRecord(event_name="AI Build Club Oct Salon", org_name="AI Build Club",
@@ -874,6 +1007,11 @@ def main() -> None:
 
     history.save(DEMO_LOG_PATH)
     print("\nOrg summary:", history.summary_by_org())
+
+    print("\n=== LOGISTICS RUBRIC (0-100, separate from the value score) ===")
+    for item in _demo_logistics():
+        r = rubric_score(item)
+        print(f"  {r.total:>5}  {r.band:<36} {r.name}")
 
 
 if __name__ == "__main__":
