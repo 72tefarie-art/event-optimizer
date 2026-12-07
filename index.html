@@ -1330,6 +1330,14 @@ function humanDecide(id, verdict) {
 function addEvent() {
   const raw = document.getElementById('rawInput').value.trim();
   if (!raw) { toast('Paste event text first', true); return; }
+  // Two or more invites in the by-hand box go to the team, so none are merged into one event.
+  if (splitInvites(raw).length > 1) {
+    document.getElementById('agentInput').value = raw;
+    document.getElementById('rawInput').value = '';
+    runAgent();
+    toast('Several invites pasted, so the team read them all');
+    return;
+  }
   queue.push(parseLumaText(raw));
   saveQueue();
   document.getElementById('rawInput').value = '';

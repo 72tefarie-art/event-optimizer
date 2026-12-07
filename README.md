@@ -109,6 +109,7 @@ You only need the agent box. The single-event form is tucked under "Add one even
 
 - **After the date passes:** the app asks "Did you go?" for each queued event that you haven't logged. One tap logs it and takes a 1–5★ rating. "No" removes it from the queue.
 - **Ratings:** past attended events with no rating get a quick star row, so the learned ROI keeps training.
+- **Paste as many as you like:** even in the by-hand box, several invites go to the team, so nothing is merged.
 - **Paste as many as you like:** invites can be separated by `---`, or just pasted one after another. Each invite starts at its own date header.
 - **Compare runs itself:** once two events are queued, the head-to-head result appears on the Compare tab without a click.
 - **Check-ins on both tabs:** the "Did you go?" prompts also show on the Attendance tab.
