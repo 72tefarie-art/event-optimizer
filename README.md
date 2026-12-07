@@ -2,7 +2,7 @@
 
 <p align="center"><img src="assets/clipboard-frame.jpg" alt="Event Optimizer in a leopard clipboard frame" width="260"></p>
 
-**Links:** [Repo](https://github.com/72tefarie-art/event-optimizer) · [Live app](https://72tefarie-art.github.io/event-optimizer/)
+**Links:** · [Live app](https://72tefarie-art.github.io/event-optimizer/)
 
 A tool that scores, ranks, and schedules event invites. It ships in two parts that follow the same rules:
 
