@@ -101,7 +101,7 @@ The Python engine doesn't have this approval step yet.
 
 ### Game layer (browser app)
 
-The app is laid out as a simple simulator: a heads-up display (HUD) at the top, retro raised buttons, and an XP bar made of segments. It keeps score like a game, without changing any rule. You earn **10 points** for each decision, **20 points** for each attended event you log, and **5 points** for each rating. Every 100 points is a new level, and the bar shows your progress to the next one. The bar also counts the weeks you've reviewed. After each run, the **Team report** shows each agent as a character card with what it did.
+The app is laid out as a simple simulator: a heads-up display (HUD) at the top, retro raised buttons, and an XP bar made of segments. It keeps score like a game, without changing any rule. You earn **10 points** for each decision, **20 points** for each attended event you log, and **5 points** for each rating. Every 100 points is a new level, and the bar shows your progress to the next one. The bar also counts the weeks you've reviewed. The **crew strip** under the HUD is always visible: seven agent cards that show each agent's live status (for example, Scout "read 3" or Gatekeeper "2 need you"). The **Team report** after each run gives the fuller picture.
 
 ### How it decided (browser app)
 

@@ -147,6 +147,15 @@
     .char { margin: 0; text-align: left; }
     .char strong { display: block; font-family: "Courier New", Courier, monospace; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.04em; color: var(--plum); }
     .char-what { font-size: 0.85rem; margin-top: 0.25rem; }
+    .crew { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
+    .crew-card { background: var(--paper-light); border: 2px solid var(--ink); border-radius: 6px; padding: 0.45rem 0.5rem; box-shadow: 2px 2px 0 var(--ink); text-align: left; }
+    .crew-card .face { font-size: 1.5rem; line-height: 1; }
+    .crew-card .name { font-family: "Courier New", Courier, monospace; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--plum); letter-spacing: 0.03em; margin-top: 0.2rem; }
+    .crew-card .job { font-size: 0.74rem; color: var(--ink-soft); }
+    .crew-card .stat { font-size: 0.78rem; margin-top: 0.3rem; font-weight: 700; }
+    .crew-card.on { background: var(--paper); border-color: var(--plum); box-shadow: 0 0 0 3px var(--gold), 2px 2px 0 var(--ink); }
+    .crew-card.on .stat::before { content: "● "; color: var(--plum); }
+    .crew-card.idle .stat { color: var(--ink-soft); font-weight: normal; font-style: italic; }
   </style>
 </head>
 <body>
@@ -215,6 +224,7 @@
       </div>
     </div>
 
+    <div id="gameBar"></div>
     <div class="panel" style="border-left:4px solid var(--plum);">
       <div style="font-weight:700;margin-bottom:0.4rem;">Meet the team: compare all invites at once</div>
       <p style="color:var(--muted);font-size:0.85rem;margin-top:0;">Paste the full text of every invite, one after another. Tag each one with <strong>#founders</strong> (high-leverage people), <strong>#output</strong> (a concrete build or deal), <strong>#familiar</strong> (an org you already know), or <strong>#topic:your-tag</strong>. The agent reads, scores, decides, and plans the week. It replaces the current queue.</p>
@@ -222,7 +232,6 @@
       <div class="btn-row"><button class="btn-run" onclick="runAgent()">Send the team to work</button></div>
     </div>
     <div id="agentSummary"></div>
-    <div id="gameBar"></div>
     <div id="queueSection" class="panel" style="display:none;">
       <div style="font-weight:600;margin-bottom:0.6rem;">Candidate Queue (<span id="qCount">0</span>)</div>
       <div id="queueList"></div>
@@ -1086,6 +1095,20 @@ function renderGameBar() {
     ...decisionLog.map(d => getISOWeekKey(d.isoDate)),
     ...historyLog.map(h => getISOWeekKey(h.isoDate)),
   ]).size;
+  const active = queue.length > 0;
+  const rows = active ? buildRows() : [];
+  const goN = rows.filter(r => r.final === 'GO').length;
+  const waitN = rows.filter(r => r.gate.length && !r.ev.humanVerdict).length;
+  const locked = lastPlans.reduce((n, pl) => n + pl.locked.length, 0);
+  const crew = [
+    { face: '🔍', name: 'Scout', job: 'reads invites', stat: active ? `read ${rows.length}` : 'waiting for invites' },
+    { face: '🧮', name: 'Scorekeeper', job: 'scores value + logistics', stat: active ? `scored ${rows.length}` : 'standing by' },
+    { face: '⚖️', name: 'Judge', job: 'decides go / maybe / skip', stat: active ? `${goN} GO` : 'no verdicts yet' },
+    { face: '🚦', name: 'Gatekeeper', job: 'asks you when unsure', stat: active ? (waitN ? `${waitN} need you` : 'nothing for you') : 'standing by' },
+    { face: '🗓️', name: 'Planner', job: 'locks the week', stat: `${locked} locked` },
+    { face: '📔', name: 'Diary', job: 'logs your choices', stat: `${decisionLog.length} logged` },
+    { face: '✍️', name: 'Storyteller', job: 'writes the reasons', stat: active ? 'reasons ready' : 'standing by' },
+  ];
   el.innerHTML = `
     <div class="hud">
       <div class="hud-top">
@@ -1095,6 +1118,13 @@ function renderGameBar() {
       <div class="hud-bar" aria-label="${into} of 100 XP to next level"><div class="hud-fill" style="width:${into}%;"></div></div>
       <div class="hud-note">${100 - into} XP to Level ${level + 1} <span class="hud-cursor"></span></div>
       <div class="hud-note">+10 XP per decision · +20 per attended event · +5 per rating</div>
+      <div class="crew">${crew.map(c => `
+        <div class="crew-card ${active ? 'on' : 'idle'}">
+          <div class="face">${c.face}</div>
+          <div class="name">${c.name}</div>
+          <div class="job">${c.job}</div>
+          <div class="stat">${c.stat}</div>
+        </div>`).join('')}</div>
     </div>`;
 }
 
