@@ -1154,7 +1154,7 @@ function runAgent() {
 // --- Game layer: points, levels and the team's report. The scoring rules don't change. ---
 function gamePoints() {
   const rated = historyLog.filter(h => h.rating != null).length;
-  return decisionLog.length * 10 + historyLog.length * 20 + rated * 5;
+  return historyLog.length * 20 + rated * 5;
 }
 
 function renderGameBar() {
@@ -1176,7 +1176,6 @@ function renderGameBar() {
     { face: '🧮', name: 'Scorekeeper', job: 'scores value + logistics', stat: active ? `scored ${rows.length}` : 'standing by' },
     { face: '⚖️', name: 'Judge', job: 'decides go / maybe / skip', stat: active ? `${goN} GO` : 'no verdicts yet' },
     { face: '🗓️', name: 'Planner', job: 'locks the week', stat: `${locked} locked` },
-    { face: '📔', name: 'Diary', job: 'logs your choices', stat: `${decisionLog.length} logged` },
     { face: '✍️', name: 'Storyteller', job: 'writes the reasons', stat: active ? 'reasons ready' : 'standing by' },
   ];
   const cardHtml = c => `
@@ -1194,7 +1193,7 @@ function renderGameBar() {
       </div>
       <div class="hud-bar" aria-label="${into} of 100 XP to next level"><div class="hud-fill" style="width:${into}%;"></div></div>
       <div class="hud-note">${100 - into} XP to Level ${level + 1} <span class="hud-cursor"></span></div>
-      <div class="hud-note">+10 XP per decision · +20 per attended event · +5 per rating</div>
+      <div class="hud-note">+20 per attended event · +5 per rating</div>
       <div class="crew">${crew.map(cardHtml).join('')}</div>
     </div>`;
   const floor = document.getElementById('floorCrew');
