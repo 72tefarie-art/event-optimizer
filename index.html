@@ -1405,8 +1405,13 @@ function runCompare() {
   else if (resB.status === 'REJECTED' && resA.status !== 'REJECTED') verdict = `PICK "${evA.name}" — "${evB.name}" failed gates (${resB.band}).`;
   else if (resA.status === 'REJECTED' && resB.status === 'REJECTED') verdict = `SKIP BOTH — Neither cleared 55 pts (${resA.band} vs. ${resB.band}).`;
   else {
-    const ranked = [resA, resB].sort((a, b) => (b.score - a.score) || (b.ev.exclusivity - a.ev.exclusivity));
-    verdict = `PICK "${ranked[0].ev.name}" (${ranked[0].score}/100) over "${ranked[1].ev.name}" (${ranked[1].score}/100) [+${ranked[0].score - ranked[1].score} pt edge].`;
+    // Rank on the same blended decision the agent uses, and put a bookable event ahead of a full one.
+    const dA = decideEvent(resA, evA), dB = decideEvent(resB, evB);
+    const can = d => d.verdict !== 'CANNOT REGISTER';
+    const ranked = [{ res: resA, d: dA }, { res: resB, d: dB }].sort((a, b) =>
+      (can(b.d) - can(a.d)) || (b.d.blended - a.d.blended) || (b.res.ev.exclusivity - a.res.ev.exclusivity));
+    const [top, next] = ranked;
+    verdict = `PICK "${top.res.ev.name}" (${top.d.blended}/100, ${top.d.verdict}) over "${next.res.ev.name}" (${next.d.blended}/100, ${next.d.verdict}) [+${(top.d.blended - next.d.blended).toFixed(1)} pt edge].`;
   }
 
   document.getElementById('compareResult').innerHTML = `
