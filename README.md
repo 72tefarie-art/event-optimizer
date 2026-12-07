@@ -118,11 +118,11 @@ You only need the agent box. The single-event form is tucked under "Add one even
 
 ### Game layer (browser app)
 
-The app is laid out as a simple simulator: a heads-up display (HUD) at the top, retro raised buttons, and an XP bar made of segments. It keeps score like a game, without changing any rule. You earn **10 points** for each decision, **20 points** for each attended event you log, and **5 points** for each rating. Every 100 points is a new level, and the bar shows your progress to the next one. The bar also counts the weeks you've reviewed. The **crew strip** under the HUD is always visible: seven agent cards that show each agent's live status (for example, Scout "read 3" or Gatekeeper "2 need you"). The **Team report** after each run gives the fuller picture.
+The app is laid out as a simple simulator: a heads-up display (HUD) at the top, retro raised buttons, and an XP bar made of segments. It keeps score like a game, without changing any rule. You earn **10 points** for each decision, **20 points** for each attended event you log, and **5 points** for each rating. Every 100 points is a new level, and the bar shows your progress to the next one. The bar also counts the weeks you've reviewed. On a narrow screen, the crew cards show inside the level bar instead of the dock.
 
 ### How it decided (browser app)
 
-When you click **Optimize Schedule**, the **How it decided** panel walks through each queued event in three steps: **Read the invite** (what it found in the text and where it had to guess), **Score it** (every point and why), and **Decide** (the verdict, with a plain-English explanation).
+Under **Show how the team decided**, each queued event has three steps: **Read the invite** (what it found in the text and where it had to guess), **Score it** (every point and why), and **Decide** (the verdict, with a plain-English explanation).
 
 The parser reads the title from the line above the date, the organization from "Presented by," and seats, format, cost, prep, deliverable, and attendee count from the wording. Two things it can't read from the text: the **Target founders** box and the host and goal ratings. Those default to your checkbox choice or a neutral 5, so check them before deciding.
 
@@ -136,7 +136,7 @@ The parser reads phrases from the invite text and makes an estimate for each fie
 
 **Browser app:** open `index.html`, or visit the live app above.
 
-1. **Plan.** Paste the event page text, add a topic tag, and click **Optimize Schedule**. Each event gets a score and a likelihood percentage.
+1. **Plan.** Paste the event page text into the team box and press **Send the team to work**. Each event gets a score and a likelihood percentage.
 2. **Review.** Check anything in **Review before deciding**. Correct the tier if it's wrong, then click **Confirm**.
 3. **Compare.** Pick two events to see their score breakdowns side by side.
 4. **Track.** After you attend, click **+ Mark Attended** and rate the event from 1 to 5 stars.

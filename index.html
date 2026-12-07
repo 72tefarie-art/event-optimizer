@@ -159,6 +159,8 @@
     .crew-card { transition: background .2s ease, transform .2s ease; }
     .crew-card.working { background: var(--gold); transform: translateX(10px); }
     .floor-crew { display: none; }
+    .hud .crew { display: none; }
+    @media (max-width: 1099px) { .hud .crew { display: grid; } }
     @media (min-width: 1100px) {
       .floor-crew { display: flex; flex-direction: column; gap: 0.55rem; position: fixed; top: 50%; right: 2.2vw;
         transform: translateY(-50%); width: 215px; z-index: 5; background: var(--hud-dark); border: 2px solid var(--ink);
@@ -166,7 +168,9 @@
       .floor-crew .crew-card { margin: 0; }
     }
     .floor-title { font-family: "Courier New", Courier, monospace; color: var(--gold); text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.08em; text-align: left; }
-    .by-hand summary { cursor: pointer; font-weight: 700; color: var(--plum); }
+    .by-hand summary, .how-details > summary { cursor: pointer; font-weight: 700; color: var(--plum); }
+    .how-details { margin: 1rem 0; }
+    .how-details > summary { font-family: "Courier New", Courier, monospace; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.85rem; }
     .floor-title::before { content: "● "; color: #7fd47f; }
   </style>
 </head>
@@ -176,7 +180,7 @@
   <header>
     <div>
       <h1>@Tsegereda — Event Optimizer · Week Quest</h1>
-      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3 · build 2026-12-07 (9 fixes)</div>
+      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3 · build 2026-12-07</div>
     </div>
     <div style="display:flex;gap:0.4rem;">
       <button class="btn-ghost btn-sm" onclick="exportBackup()">Export JSON</button>
@@ -235,7 +239,6 @@
         <button class="btn-primary" onclick="addEvent()">+ Add Event to Queue</button>
       </details>
       <div class="btn-row">
-        <button class="btn-run" onclick="runSchedule()">Optimize Schedule (Max 2 / ISO Week)</button>
         <button class="btn-ghost" onclick="copyLocks()">Copy Locks</button>
         <button class="btn-ghost" onclick="clearQueue()">Clear Queue</button>
       </div>
@@ -897,7 +900,7 @@ function renderThinking(evs) {
       <div class="think-step" style="animation-delay:${(base + 1.8).toFixed(1)}s"><div class="think-head">Step 3 · Judge decides</div>${step3}</div>
     </div>`;
   });
-  return `<h2>How the team decided</h2>${cards.join('')}`;
+  return `<details class="how-details"><summary>Show how the team decided</summary>${cards.join('')}</details>`;
 }
 
 // --- ISO Multi-Week Optimizer ---
@@ -1325,16 +1328,6 @@ function renderAgentSummary() {
         </li>`).join('')}
       </ol>
       ${decided ? `<p style="color:var(--muted);font-size:0.85rem;">Diary: you have decided ${decided} time${decided === 1 ? '' : 's'} and agreed with the agent ${agreed} time${agreed === 1 ? '' : 's'}.</p>` : ''}
-      <h2 style="margin-top:1rem;">Team report</h2>
-      <div class="grid">${[
-        ['🔍 Scout', `read ${rows.length} invite${rows.length === 1 ? '' : 's'}`],
-        ['🧮 Scorekeeper', 'scored each one on value and logistics'],
-        ['⚖️ Judge', `would go to ${goCount}`],
-        ['🚦 Gatekeeper', waiting ? `${waiting} need${waiting === 1 ? 's' : ''} your call` : 'nothing needs your call'],
-        ['🗓️ Planner', `locked ${lastPlans.reduce((n, p) => n + p.locked.length, 0)} this week`],
-        ['📔 Diary', `${decided} decision${decided === 1 ? '' : 's'} logged`],
-        ['✍️ Storyteller', 'wrote the plain-English reasons above'],
-      ].map(([who, what]) => `<div class="card char"><strong>${who}</strong><div class="char-what">${what}</div></div>`).join('')}</div>
       <p style="color:var(--muted);font-size:0.85rem;">Clear, confident calls are made automatically. Anything unsure, borderline, or paid waits for you. The weekly plan below locks at most two events per ISO week.</p>
     </div>`;
 }
