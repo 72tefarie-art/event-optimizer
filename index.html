@@ -166,6 +166,7 @@
       .floor-crew .crew-card { margin: 0; }
     }
     .floor-title { font-family: "Courier New", Courier, monospace; color: var(--gold); text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.08em; text-align: left; }
+    .by-hand summary { cursor: pointer; font-weight: 700; color: var(--plum); }
     .floor-title::before { content: "● "; color: #7fd47f; }
   </style>
 </head>
@@ -278,8 +279,10 @@
 
   <!-- TAB 3: PAST ATTENDANCE & LEARNING -->
   <div id="view-history" class="view">
+    <div id="attendPromptsHistory"></div>
     <div class="panel">
-      <div style="font-weight:600;margin-bottom:0.65rem;">Log a Past Event Manually (Feeds Saturation & ROI Weights)</div>
+      <details class="by-hand"><summary>Log a past event by hand (optional)</summary>
+      <div style="font-weight:600;margin:0.65rem 0;">Log a Past Event Manually (Feeds Saturation & ROI Weights)</div>
       <div class="grid">
         <div>
           <span class="field-label">Event Name</span>
@@ -310,6 +313,7 @@
         </div>
       </div>
       <button class="btn-primary" onclick="addManualHistory()">+ Save to Attendance Log</button>
+      </details>
     </div>
 
     <div class="panel">
@@ -1048,12 +1052,33 @@ function saveQueue() {
 
 // --- Agent: reads a batch of invites, decides on each, and plans the week ---
 // Splits pasted text into single invites: at "---" lines, and at each "Skip to Content" line.
+// Cut a block of text into invites at each month line: the title sits just above a month line,
+// so a second month header in one block means a second invite was pasted without a separator.
+function splitByMonthHeaders(block) {
+  const lines = block.split('\n');
+  const isMonth = l => /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$/i.test(l.trim());
+  const months = lines.map((l, i) => (isMonth(l) ? i : -1)).filter(i => i >= 0);
+  if (months.length < 2) return [block];
+  const cuts = [0];
+  for (const m of months.slice(1)) {
+    let t = -1;
+    for (let i = m - 1; i >= 0; i--) {
+      const l = lines[i].trim();
+      if (l.length > 4 && !NOISE_RE.test(l)) { t = i; break; }
+    }
+    if (t > cuts[cuts.length - 1]) cuts.push(t);
+  }
+  return cuts.map((c, k) => lines.slice(c, cuts[k + 1] ?? lines.length).join('\n'));
+}
+
 function splitInvites(text) {
   const out = [];
   text.split(/^\s*-{3,}\s*$/m).forEach(part => {
     part.split(/(?=^\s*\[?Skip to Content)/m).forEach(chunk => {
-      const t = chunk.trim();
-      if (t.length > 20) out.push(t);
+      splitByMonthHeaders(chunk).forEach(piece => {
+        const t = piece.trim();
+        if (t.length > 20) out.push(t);
+      });
     });
   });
   return out;
@@ -1170,12 +1195,13 @@ function todayLocalIso() {
 }
 function renderAttendPrompts() {
   const el = document.getElementById('attendPrompts');
+  const el2 = document.getElementById('attendPromptsHistory');
   if (!el) return;
   const today = todayLocalIso();
   const due = queue.filter(e => e.isoDate < today && !isLogged(e));
   const unrated = historyLog.filter(h => (h.rating === null || h.rating === undefined || h.rating === '') && h.isoDate < today).slice(0, 5);
-  if (!due.length && !unrated.length) { el.innerHTML = ''; return; }
-  el.innerHTML = `
+  if (!due.length && !unrated.length) { el.innerHTML = ''; if (el2) el2.innerHTML = ''; return; }
+  const html = `
     <div class="card" style="border-left:6px solid var(--gold);">
       <h2 style="margin-top:0;">Quest check-in</h2>
       ${due.map(e => `
@@ -1191,6 +1217,8 @@ function renderAttendPrompts() {
           <div class="stars">${[1,2,3,4,5].map(n => `<button onclick="setRating('${h.id}', ${n})">${n}★</button>`).join('')}</div>
         </div>`).join('')}
     </div>`;
+  el.innerHTML = html;
+  if (el2) el2.innerHTML = html;
 }
 function attendOpenFor(id) { attendOpen.add(id); renderAttendPrompts(); }
 function attendSkip(id) {
@@ -1354,7 +1382,13 @@ function populateCompareSelects() {
   const opts = queue.map(e => `<option value="${e.id}">${esc(e.name)} (${esc(e.orgName)} • ${e.isoDate})</option>`).join('');
   document.getElementById('cmpA').innerHTML = opts;
   document.getElementById('cmpB').innerHTML = opts;
-  if (queue.length > 1) document.getElementById('cmpB').selectedIndex = 1;
+  if (queue.length > 1) {
+    document.getElementById('cmpA').value = queue[0].id;
+    document.getElementById('cmpB').value = queue[1].id;
+  }
+  const res = document.getElementById('compareResult');
+  if (queue.length >= 2) runCompare();
+  else res.innerHTML = '<div class="sub">Paste two or more invites on the planner tab. The team compares them here automatically.</div>';
 }
 
 function runCompare() {
