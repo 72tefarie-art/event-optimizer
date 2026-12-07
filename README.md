@@ -1,5 +1,7 @@
 # Event Optimizer (v6.3)
 
+**Links:** [Repo](https://github.com/72tefarie-art/event-optimizer) · [Live app](https://72tefarie-art.github.io/event-optimizer/)
+
 A tool that scores, ranks, and schedules event invites. It ships in two parts that follow the same rules:
 
 - `event_optimizer_v6_3.py`: the Python engine and a demo.
