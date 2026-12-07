@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>@Tsegereda — Event Optimizer v6.2</title>
+  <style>
+    :root {
+      --bg: #0d1117; --card: #161b22; --card-alt: #010409; --border: #30363d;
+      --text: #e6edf3; --muted: #8b949e; --green: #3fb950; --yellow: #d29922;
+      --red: #f85149; --accent: #58a6ff; --purple: #bc8cff;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); max-width: 880px; margin: 1.75rem auto; padding: 0 1rem 4rem; line-height: 1.5; }
+    header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; }
+    h1 { font-size: 1.35rem; margin: 0; }
+    .sub { color: var(--muted); font-size: 0.85rem; }
+    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
+    .tab { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 0.5rem 0.95rem; border-radius: 6px; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
+    .tab.active { background: var(--accent); color: #0d1117; border-color: var(--accent); }
+    .view { display: none; }
+    .view.active { display: block; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1.15rem; margin-bottom: 1.25rem; }
+    textarea, input[type="text"], input[type="date"], select {
+      background: var(--card-alt); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 0.5rem 0.65rem; font-family: inherit; font-size: 0.88rem; width: 100%;
+    }
+    textarea { height: 135px; resize: vertical; margin-bottom: 0.75rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.65rem; margin-bottom: 0.85rem; font-size: 0.84rem; }
+    .field-label { color: var(--muted); font-size: 0.78rem; margin-bottom: 3px; display: block; }
+    label.chk { display: flex; align-items: center; gap: 0.45rem; background: var(--card-alt); padding: 0.5rem 0.65rem; border-radius: 6px; border: 1px solid var(--border); cursor: pointer; font-size: 0.83rem; }
+    .btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.85rem; }
+    button { cursor: pointer; border: none; border-radius: 6px; padding: 0.55rem 1rem; font-weight: 600; font-size: 0.86rem; }
+    .btn-primary { background: var(--accent); color: #0d1117; }
+    .btn-run { background: var(--green); color: #0d1117; }
+    .btn-purple { background: var(--purple); color: #0d1117; }
+    .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+    .btn-sm { padding: 0.25rem 0.55rem; font-size: 0.78rem; }
+    .row-item { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; background: var(--card-alt); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 0.5rem; font-size: 0.86rem; flex-wrap: wrap; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0.95rem 1rem; margin-bottom: 0.75rem; }
+    .locked { border-left: 4px solid var(--green); }
+    .evicted { border-left: 4px solid var(--yellow); }
+    .rejected { border-left: 4px solid var(--muted); opacity: 0.82; }
+    .badge { font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 4px; background: #21262d; margin-right: 0.4rem; }
+    .tag { font-size: 0.74rem; padding: 0.12rem 0.45rem; border-radius: 99px; background: #1f2937; color: var(--accent); margin-left: 0.35rem; }
+    .reasons { margin: 0.45rem 0 0 1.1rem; padding: 0; color: var(--muted); font-size: 0.82rem; }
+    h2 { font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 1.5rem 0 0.65rem; }
+    .week-banner { background: #1c2128; border: 1px solid var(--border); padding: 0.55rem 0.85rem; border-radius: 6px; font-weight: 700; color: var(--accent); margin: 1.5rem 0 0.75rem; }
+    .duel-box { border: 1px solid var(--purple); background: #161b22; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
+    .stars button { background: #21262d; color: var(--muted); padding: 0.2rem 0.45rem; margin-left: 2px; font-size: 0.78rem; }
+    .stars button.on { background: var(--yellow); color: #0d1117; }
+    .toast { position: fixed; bottom: 1rem; right: 1rem; background: var(--green); color: #0d1117; padding: 0.6rem 1rem; border-radius: 6px; font-weight: 600; font-size: 0.85rem; display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>@Tsegereda — Event Optimizer v6.2</h1>
+      <div class="sub">ISO Multi-Week Grouping • Org Saturation • Topic Fatigue • 1–5 ROI Learning</div>
+    </div>
+    <div style="display:flex;gap:0.4rem;">
+      <button class="btn-ghost btn-sm" onclick="exportBackup()">Export JSON</button>
+      <button class="btn-ghost btn-sm" onclick="importBackup()">Import JSON</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('planner', this)">1. Weekly Planner & Queue</button>
+    <button class="tab" onclick="switchTab('compare', this)">2. Compare 2 Options</button>
+    <button class="tab" onclick="switchTab('history', this)">3. Past Attendance & ROI (<span id="histCount">0</span>)</button>
+  </div>
+
+  <!-- TAB 1: PLANNER -->
+  <div id="view-planner" class="view active">
+    <div class="panel">
+      <textarea id="rawInput" placeholder="Paste full Luma event page text here (Cmd+A → Cmd+C)..."></textarea>
+      <div class="grid">
+        <div>
+          <span class="field-label">Host / Organization Name</span>
+          <input type="text" id="orgInput" placeholder="Auto-detected or e.g. AI Build Club" />
+        </div>
+        <div>
+          <span class="field-label">Topic Tag (30d Fatigue Tracking)</span>
+          <input type="text" id="topicInput" placeholder="e.g. ai-agents, defense-tech, salon" />
+        </div>
+        <div>
+          <span class="field-label">Access Tier (Auto or Override)</span>
+          <select id="tierSelect">
+            <option value="AUTO">Auto-Detect from Text</option>
+            <option value="40">Tier 1: Hand-Picked Private (+40)</option>
+            <option value="30">Tier 2: Unlisted Member Drop (+30)</option>
+            <option value="20">Tier 3: Approval Required (+20)</option>
+            <option value="10">Tier 4: Large Curated Summit (+10)</option>
+            <option value="0">Tier 5: Open Public (+0)</option>
+          </select>
+        </div>
+        <div>
+          <span class="field-label">Date Override (if missing in text)</span>
+          <input type="date" id="dateOverride" />
+        </div>
+      </div>
+
+      <div class="grid">
+        <label class="chk"><input type="checkbox" id="chkNodes" checked /> Target Founders / VCs (+20)</label>
+        <label class="chk"><input type="checkbox" id="chkOutput" checked /> Output Leverage: Substack/Deals (+20)</label>
+        <label class="chk"><input type="checkbox" id="chkFamiliar" /> Familiar Org (Already Have Access)</label>
+        <label class="chk"><input type="checkbox" id="chkDifferent" checked /> Differentiated Format / Guests</label>
+        <label class="chk"><input type="checkbox" id="chkCommute" checked /> Manageable DC/Arlington Commute</label>
+        <label class="chk"><input type="checkbox" id="chkExcited" checked /> Passes "Happening Tomorrow" Energy</label>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-primary" onclick="addEvent()">+ Add Event to Queue</button>
+        <button class="btn-run" onclick="runSchedule()">Optimize Schedule (Max 2 / ISO Week)</button>
+        <button class="btn-ghost" onclick="copyLocks()">Copy Locks</button>
+        <button class="btn-ghost" onclick="clearQueue()">Clear Queue</button>
+      </div>
+    </div>
+
+    <div id="queueSection" class="panel" style="display:none;">
+      <div style="font-weight:600;margin-bottom:0.6rem;">Candidate Queue (<span id="qCount">0</span>)</div>
+      <div id="queueList"></div>
+    </div>
+
+    <div id="results"></div>
+  </div>
+
+  <!-- TAB 2: COMPARE TWO -->
+  <div id="view-compare" class="view">
+    <div class="panel">
+      <div style="font-weight:600;margin-bottom:0.35rem;">Head-to-Head Event / Org Recommender</div>
+      <div class="sub" style="margin-bottom:0.85rem;">Pick two queued events to compare exclusivity, 90-day org saturation, 30-day topic fatigue, and learned ROI.</div>
+      <div class="grid">
+        <div>
+          <span class="field-label">Option A</span>
+          <select id="cmpA"></select>
+        </div>
+        <div>
+          <span class="field-label">Option B</span>
+          <select id="cmpB"></select>
+        </div>
+      </div>
+      <button class="btn-purple" onclick="runCompare()">Compare Option A vs. Option B</button>
+      <div id="compareResult"></div>
+    </div>
+  </div>
+
+  <!-- TAB 3: PAST ATTENDANCE & LEARNING -->
+  <div id="view-history" class="view">
+    <div class="panel">
+      <div style="font-weight:600;margin-bottom:0.65rem;">Log a Past Event Manually (Feeds Saturation & ROI Weights)</div>
+      <div class="grid">
+        <div>
+          <span class="field-label">Event Name</span>
+          <input type="text" id="hName" placeholder="e.g. AI Build Club Oct Salon" />
+        </div>
+        <div>
+          <span class="field-label">Organization Name</span>
+          <input type="text" id="hOrg" placeholder="e.g. AI Build Club" />
+        </div>
+        <div>
+          <span class="field-label">Date Attended</span>
+          <input type="date" id="hDate" />
+        </div>
+        <div>
+          <span class="field-label">Topic Tag (Optional)</span>
+          <input type="text" id="hTopic" placeholder="e.g. ai-agents" />
+        </div>
+        <div>
+          <span class="field-label">Actual ROI Rating (1–5)</span>
+          <select id="hRating">
+            <option value="5">5 — Elite Room / Deal Flow (+10 avg bonus)</option>
+            <option value="4">4 — Strong Signal (+5 avg bonus)</option>
+            <option value="3" selected>3 — Neutral / Standard (0 pts)</option>
+            <option value="2">2 — Low Signal (-5 avg penalty)</option>
+            <option value="1">1 — Noise / Waste of Night (-10 avg penalty)</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn-primary" onclick="addManualHistory()">+ Save to Attendance Log</button>
+    </div>
+
+    <div class="panel">
+      <div style="font-weight:600;margin-bottom:0.6rem;">Org Saturation & Learned ROI Summary</div>
+      <div id="orgSummary"></div>
+    </div>
+
+    <div class="panel">
+      <div style="font-weight:600;margin-bottom:0.6rem;">Attendance Log (Click 1–5 to Update Post-Event ROI)</div>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+<script>
+const STORAGE_Q = 'tsegereda_queue_v62';
+const STORAGE_H = 'tsegereda_history_v62';
+let queue = JSON.parse(localStorage.getItem(STORAGE_Q) || '[]');
+let historyLog = JSON.parse(localStorage.getItem(STORAGE_H) || '[]');
+let lastPlans = [];
+
+const MONTHS = { jan:1, january:1, feb:2, february:2, mar:3, march:3, apr:4, april:4, may:5, jun:6, june:6, jul:7, july:7, aug:8, august:8, sep:9, sept:9, september:9, oct:10, october:10, nov:11, november:11, dec:12, december:12 };
+const DAYS = { sun:0, sunday:0, mon:1, monday:1, tue:2, tuesday:2, wed:3, wednesday:3, thu:4, thursday:4, fri:5, friday:5, sat:6, saturday:6 };
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 2400);
+}
+
+function esc(str) {
+  return String(str || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('view-' + name).classList.add('active');
+  if (name === 'compare') populateCompareSelects();
+  if (name === 'history') renderHistory();
+}
+
+// --- ISO Week & Date Helpers ---
+function getISOWeekKey(isoDateStr) {
+  const [y, m, d] = isoDateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dayNum = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
+  return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+function daysBetween(isoA, isoB) {
+  const a = new Date(isoA + 'T00:00:00Z');
+  const b = new Date(isoB + 'T00:00:00Z');
+  return Math.round((a - b) / 86400000);
+}
+
+// --- Luma Text Parser ---
+function parseLumaText(raw) {
+  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+  const lower = raw.toLowerCase();
+  const skip = ['explore', 'sign in', 'create event', 'discover', 'luma', 'hosted by'];
+  const name = lines.find(l => l.length > 4 && !skip.includes(l.toLowerCase())) || 'Untitled Event';
+
+  // Detect Host / Org
+  let orgName = document.getElementById('orgInput').value.trim();
+  if (!orgName) {
+    const hostedIdx = lines.findIndex(l => /^hosted by$/i.test(l));
+    if (hostedIdx !== -1 && lines[hostedIdx + 1]) {
+      orgName = lines[hostedIdx + 1];
+    } else {
+      orgName = name.split(':')[0].trim().slice(0, 32) || 'Unknown Org';
+    }
+  }
+
+  // Detect Date -> ISO YYYY-MM-DD
+  let isoDate = document.getElementById('dateOverride').value;
+  if (!isoDate) {
+    const now = new Date();
+    let year = now.getFullYear();
+    let month = now.getMonth() + 1;
+    let day = now.getDate();
+    const dateMatch = raw.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:,?\s+(20\d{2}))?\b/i);
+    if (dateMatch) {
+      month = MONTHS[dateMatch[1].toLowerCase()] || month;
+      day = parseInt(dateMatch[2], 10);
+      year = dateMatch[3] ? parseInt(dateMatch[3], 10) : (month < now.getMonth() ? year + 1 : year);
+    }
+    isoDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
+  const parsedDt = new Date(isoDate + 'T12:00:00');
+  const month = parsedDt.getMonth() + 1;
+  const jsDay = parsedDt.getDay(); // 0=Sun..6=Sat
+  const dayIndex = jsDay === 0 ? 6 : jsDay - 1; // 0=Mon..6=Sun
+
+  // Time & Duration
+  let startHour = 18;
+  let duration = 2.5;
+  const timeMatch = raw.match(/(\d{1,2}):(\d{2})\s*(AM|PM)\s*(?:-|–|to)\s*(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+  if (timeMatch) {
+    let h1 = parseInt(timeMatch[1], 10);
+    if (timeMatch[3].toUpperCase() === 'PM' && h1 !== 12) h1 += 12;
+    if (timeMatch[3].toUpperCase() === 'AM' && h1 === 12) h1 = 0;
+    let h2 = parseInt(timeMatch[4], 10);
+    if (timeMatch[6].toUpperCase() === 'PM' && h2 !== 12) h2 += 12;
+    if (timeMatch[6].toUpperCase() === 'AM' && h2 === 12) h2 = 0;
+    startHour = h1;
+    duration = Math.max(1, h2 >= h1 ? h2 - h1 : (24 - h1) + h2);
+  }
+
+  const timeSlot = startHour < 12 ? 'morning' : (startHour < 17 ? 'afternoon' : 'evening');
+  const season = [12,1,2].includes(month) ? 'winter' : ([3,4,5].includes(month) ? 'spring' : ([6,7,8].includes(month) ? 'summer' : 'fall'));
+
+  // Exclusivity Tier
+  const override = document.getElementById('tierSelect').value;
+  let exclusivity = 0;
+  if (override !== 'AUTO') exclusivity = parseInt(override, 10);
+  else if (lower.includes('private event') || lower.includes('by invitation only')) exclusivity = 40;
+  else if (lower.includes('unlisted')) exclusivity = 30;
+  else if (lower.includes('approval required') || lower.includes('request to join')) exclusivity = 20;
+  else if (lower.includes('summit') || lower.includes('conference')) exclusivity = 10;
+
+  // Macro Window
+  let macro = 'Regular Cadence';
+  if (lower.includes('deep tech week')) macro = 'DC / DMV Deep Tech Week';
+  else if (lower.includes('startup & tech week') || lower.includes('startup and tech week') || lower.includes('dc tech week')) macro = 'DC Startup & Tech Week';
+  else if (lower.includes('techsgiving')) macro = 'Techsgiving Week';
+  else if (lower.includes('wrapped') || lower.includes('year-end') || lower.includes('end of year') || lower.includes('holiday party') || lower.includes('holiday salon')) macro = 'End-of-Year Finale';
+
+  return {
+    id: String(Date.now() + Math.random()),
+    name,
+    orgName,
+    topicTag: document.getElementById('topicInput').value.trim().toLowerCase(),
+    isoDate,
+    dayIndex,
+    timeSlot,
+    month,
+    season,
+    startHour,
+    duration,
+    exclusivity,
+    macro,
+    isHappyHour: /\b(happy hour|mixer|networking drinks|cocktails)\b/i.test(raw),
+    isFamiliarOrg: document.getElementById('chkFamiliar').checked,
+    isDifferent: document.getElementById('chkDifferent').checked,
+    nodes: document.getElementById('chkNodes').checked,
+    output: document.getElementById('chkOutput').checked,
+    tightFormat: duration <= 3.0,
+    commuteOk: document.getElementById('chkCommute').checked,
+    excited: document.getElementById('chkExcited').checked
+  };
+}
+
+// --- Attendance History & Learning Helpers ---
+function getRecentOrgCount(orgName, refIsoDate, windowDays = 90) {
+  const target = orgName.trim().toLowerCase();
+  return historyLog.filter(r => {
+    if (r.orgName.trim().toLowerCase() !== target) return false;
+    const diff = daysBetween(refIsoDate, r.isoDate);
+    return diff >= 0 && diff <= windowDays;
+  }).length;
+}
+
+function getRecentTopicCount(topicTag, refIsoDate, windowDays = 30) {
+  const tag = topicTag.trim().toLowerCase();
+  if (!tag) return 0;
+  return historyLog.filter(r => {
+    if ((r.topicTag || '').trim().toLowerCase() !== tag) return false;
+    const diff = daysBetween(refIsoDate, r.isoDate);
+    return diff >= 0 && diff <= windowDays;
+  }).length;
+}
+
+function getLearnedOrgDelta(orgName) {
+  const target = orgName.trim().toLowerCase();
+  const ratings = historyLog.filter(r => r.orgName.trim().toLowerCase() === target).map(r => Number(r.rating));
+  if (!ratings.length) return { delta: 0, note: null };
+  const avg = ratings.reduce((a, b) => a + b, 0) / ratings.length;
+  if (avg >= 4.5) return { delta: 10, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} past): +10 pts` };
+  if (avg >= 3.8) return { delta: 5, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} past): +5 pts` };
+  if (avg <= 2.2) return { delta: -10, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} past): -10 pts` };
+  if (avg <= 2.7) return { delta: -5, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} past): -5 pts` };
+  return { delta: 0, note: null };
+}
+
+// --- v6.2 Single Event Scorer ---
+function scoreSingleEvent(ev) {
+  const reasons = [];
+  const isQ4 = [10, 11, 12].includes(ev.month);
+  const isNotFinale = ev.macro !== 'End-of-Year Finale';
+  const isNotTier1 = ev.exclusivity < 40;
+
+  if (isQ4 && ev.isHappyHour && isNotFinale && isNotTier1) {
+    return { ev, status: 'REJECTED', score: 0, band: 'DEFERRED — Q4 Happy Hour Rule', reasons: ['Oct–Dec routine happy hour: defer to the org’s End-of-Year Finale.'] };
+  }
+
+  const recentOrgVisits = getRecentOrgCount(ev.orgName, ev.isoDate, 90);
+  const effectivelyFamiliar = ev.isFamiliarOrg || recentOrgVisits > 0;
+  if (effectivelyFamiliar && !ev.isDifferent) {
+    return { ev, status: 'REJECTED', score: 0, band: 'SKIPPED — Redundant Wrapper Event', reasons: [`Already attended ${ev.orgName} (${recentOrgVisits}x in 90d) and format is nothing new.`] };
+  }
+
+  let score = ev.exclusivity;
+  reasons.push(`Exclusivity Tier: +${ev.exclusivity} pts`);
+  if (ev.nodes) { score += 20; reasons.push('Target founders / VCs / hosts: +20 pts'); }
+  if (ev.output) { score += 20; reasons.push('Concrete output leverage (Substack / deal flow): +20 pts'); }
+  if (ev.tightFormat) { score += 20; reasons.push(`Tight format & timing (${ev.duration}h in ${ev.season}): +20 pts`); }
+  if (ev.macro !== 'Regular Cadence' && ev.isDifferent) { score += 10; reasons.push(`Differentiated ${ev.macro} catalyst: +10 pts`); }
+
+  // Org Saturation & Fresh Discovery
+  if (recentOrgVisits > 2 && isNotTier1 && isNotFinale) {
+    score -= 20;
+    reasons.push(`Org Saturation Warning: attended ${ev.orgName} ${recentOrgVisits}x in last 90d (max 2): -20 pts`);
+  } else if (recentOrgVisits === 0) {
+    score += 5;
+    reasons.push(`Fresh Org Discovery (0 visits to ${ev.orgName} in 90d): +5 pts`);
+  }
+
+  // Topic Fatigue (30d)
+  if (ev.topicTag) {
+    const topicHits = getRecentTopicCount(ev.topicTag, ev.isoDate, 30);
+    if (topicHits >= 2 && isNotTier1) {
+      score -= 10;
+      reasons.push(`Topic Fatigue ('${ev.topicTag}' attended ${topicHits}x in last 30d): -10 pts`);
+    }
+  }
+
+  // Learned Org ROI
+  const learned = getLearnedOrgDelta(ev.orgName);
+  if (learned.delta !== 0) {
+    score += learned.delta;
+    reasons.push(learned.note);
+  }
+
+  if (!ev.commuteOk && isNotTier1) { score -= 15; reasons.push(`High ${ev.season} commute friction: -15 pts`); }
+  if (ev.duration > 4 && ev.exclusivity < 20) { score -= 15; reasons.push('4h+ duration without strict curation: -15 pts'); }
+
+  score = Math.max(0, Math.min(100, score));
+
+  if (!ev.excited && isNotTier1) {
+    return { ev, status: 'REJECTED', score, band: 'REJECTED — Fails Energy Check', reasons: [...reasons, 'Fails "happening tomorrow" energy check.'] };
+  }
+  if (score < 55) return { ev, status: 'REJECTED', score, band: 'P4 — Automatic No (<55)', reasons };
+
+  const band = score >= 85 ? 'P1 — Inner-Circle Lock (85–100)' : (score >= 70 ? 'P2 — High-Signal Yes (70–84)' : 'P3 — Conditional Backup (55–69)');
+  return { ev, status: 'LOCKED', score, band, reasons };
+}
+
+// --- ISO Multi-Week Optimizer ---
+function optimizeSingleWeek(weekLabel, weekEvents) {
+  const qualifying = [], evicted = [], rejected = [];
+  weekEvents.forEach(ev => {
+    const res = scoreSingleEvent(ev);
+    res.status === 'REJECTED' ? rejected.push(res) : qualifying.push(res);
+  });
+
+  qualifying.sort((a, b) => (b.score - a.score) || (b.ev.exclusivity - a.ev.exclusivity));
+
+  const slotWinners = {};
+  const collisionFree = [];
+  qualifying.forEach(item => {
+    const key = `${item.ev.isoDate}_${item.ev.timeSlot}`;
+    if (slotWinners[key]) {
+      item.status = 'EVICTED_COLLISION';
+      item.reasons.push(`Lost ${item.ev.isoDate} (${item.ev.timeSlot}) collision to "${slotWinners[key].ev.name}" (${slotWinners[key].score}/100).`);
+      evicted.push(item);
+    } else {
+      slotWinners[key] = item;
+      collisionFree.push(item);
+    }
+  });
+
+  const locked = [];
+  const bookedEvenings = new Set();
+  collisionFree.forEach(item => {
+    if (locked.length >= 2) {
+      item.status = 'EVICTED_WEEKLY_CAP';
+      item.reasons.push(`Weekly cap (2 events) reached; scored ${item.score}/100 vs. cutoff ${locked[locked.length - 1].score}/100.`);
+      evicted.push(item);
+      return;
+    }
+    const adjacent = item.ev.timeSlot === 'evening' && item.ev.exclusivity < 40 &&
+      (bookedEvenings.has(item.ev.dayIndex - 1) || bookedEvenings.has(item.ev.dayIndex + 1));
+    if (adjacent) {
+      item.status = 'EVICTED_BACK_TO_BACK';
+      item.reasons.push('Skipped to avoid back-to-back evening burnout (not Tier 1 private).');
+      evicted.push(item);
+      return;
+    }
+    locked.push(item);
+    if (item.ev.timeSlot === 'evening') bookedEvenings.add(item.ev.dayIndex);
+  });
+
+  locked.sort((a, b) => a.ev.isoDate.localeCompare(b.ev.isoDate) || (a.ev.startHour - b.ev.startHour));
+  return { weekLabel, locked, evicted, rejected };
+}
+
+function runSchedule() {
+  if (!queue.length) { toast('Add at least one event first'); return; }
+  const byWeek = {};
+  queue.forEach(ev => {
+    const wk = getISOWeekKey(ev.isoDate);
+    (byWeek[wk] = byWeek[wk] || []).push(ev);
+  });
+
+  lastPlans = Object.keys(byWeek).sort().map(wk => optimizeSingleWeek(wk, byWeek[wk]));
+  const renderCard = (x, cls, allowLog) => `
+    <div class="card ${cls}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+        <div>
+          <span class="badge">${x.score}/100</span>
+          <strong>${esc(x.ev.name)}</strong>
+          <span class="tag">${esc(x.ev.orgName)}</span>
+          ${x.ev.topicTag ? `<span class="tag">#${esc(x.ev.topicTag)}</span>` : ''}
+          <span style="color:var(--muted);font-size:0.83rem;"> • ${x.ev.isoDate} (${x.ev.timeSlot})</span>
+        </div>
+        ${allowLog ? `<button class="btn-ghost btn-sm" onclick="logEventFromQueue('${x.ev.id}')">+ Mark Attended</button>` : ''}
+      </div>
+      <ul class="reasons">${x.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+    </div>`;
+
+  document.getElementById('results').innerHTML = lastPlans.map(p => `
+    <div class="week-banner">ISO Week ${p.weekLabel} — ${p.locked.length}/2 Slots Locked</div>
+    ${p.locked.length ? `<h2>Locked (${p.locked.length})</h2>` + p.locked.map(x => renderCard(x, 'locked', true)).join('') : ''}
+    ${p.evicted.length ? `<h2>Evicted (${p.evicted.length})</h2>` + p.evicted.map(x => renderCard(x, 'evicted', false)).join('') : ''}
+    ${p.rejected.length ? `<h2>Filtered Out (${p.rejected.length})</h2>` + p.rejected.map(x => renderCard(x, 'rejected', false)).join('') : ''}
+  `).join('');
+}
+
+// --- Queue Actions ---
+function saveQueue() {
+  localStorage.setItem(STORAGE_Q, JSON.stringify(queue));
+  renderQueue();
+}
+
+function addEvent() {
+  const raw = document.getElementById('rawInput').value.trim();
+  if (!raw) { toast('Paste event text first'); return; }
+  queue.push(parseLumaText(raw));
+  saveQueue();
+  document.getElementById('rawInput').value = '';
+  document.getElementById('orgInput').value = '';
+  document.getElementById('topicInput').value = '';
+  document.getElementById('dateOverride').value = '';
+  toast('Added to weekly queue');
+}
+
+function removeEvent(id) {
+  queue = queue.filter(e => e.id !== id);
+  saveQueue();
+}
+
+function clearQueue() {
+  queue = [];
+  saveQueue();
+  document.getElementById('results').innerHTML = '';
+}
+
+function renderQueue() {
+  document.getElementById('qCount').textContent = queue.length;
+  document.getElementById('queueSection').style.display = queue.length ? 'block' : 'none';
+  document.getElementById('queueList').innerHTML = queue.map(e => `
+    <div class="row-item">
+      <div>
+        <strong>${esc(e.name)}</strong>
+        <span class="tag">${esc(e.orgName)}</span>
+        ${e.topicTag ? `<span class="tag">#${esc(e.topicTag)}</span>` : ''}
+        <span style="color:var(--muted)"> • ${e.isoDate} (${getISOWeekKey(e.isoDate)}) • Tier +${e.exclusivity}</span>
+      </div>
+      <button class="btn-ghost btn-sm" onclick="removeEvent('${e.id}')">✕</button>
+    </div>
+  `).join('');
+}
+
+function copyLocks() {
+  if (!lastPlans.length) runSchedule();
+  const lines = [];
+  lastPlans.forEach(p => {
+    lines.push(`=== ${p.weekLabel} ===`);
+    p.locked.forEach(x => lines.push(`• [${x.score}/100] ${x.ev.isoDate} (${x.ev.timeSlot}): ${x.ev.name} (${x.ev.orgName})`));
+  });
+  navigator.clipboard.writeText(lines.join('\n'));
+  toast('Locked schedule copied to clipboard');
+}
+
+// --- Compare Two ---
+function populateCompareSelects() {
+  const opts = queue.map(e => `<option value="${e.id}">${esc(e.name)} (${esc(e.orgName)} • ${e.isoDate})</option>`).join('');
+  document.getElementById('cmpA').innerHTML = opts;
+  document.getElementById('cmpB').innerHTML = opts;
+  if (queue.length > 1) document.getElementById('cmpB').selectedIndex = 1;
+}
+
+function runCompare() {
+  const idA = document.getElementById('cmpA').value;
+  const idB = document.getElementById('cmpB').value;
+  const evA = queue.find(e => e.id === idA);
+  const evB = queue.find(e => e.id === idB);
+  if (!evA || !evB || idA === idB) { toast('Select two distinct queued events'); return; }
+
+  const resA = scoreSingleEvent(evA);
+  const resB = scoreSingleEvent(evB);
+  let verdict = '';
+  if (resA.status === 'REJECTED' && resB.status !== 'REJECTED') verdict = `PICK "${evB.name}" — "${evA.name}" failed gates (${resA.band}).`;
+  else if (resB.status === 'REJECTED' && resA.status !== 'REJECTED') verdict = `PICK "${evA.name}" — "${evB.name}" failed gates (${resB.band}).`;
+  else if (resA.status === 'REJECTED' && resB.status === 'REJECTED') verdict = `SKIP BOTH — Neither cleared 55 pts (${resA.band} vs. ${resB.band}).`;
+  else {
+    const ranked = [resA, resB].sort((a, b) => (b.score - a.score) || (b.ev.exclusivity - a.ev.exclusivity));
+    verdict = `PICK "${ranked[0].ev.name}" (${ranked[0].score}/100) over "${ranked[1].ev.name}" (${ranked[1].score}/100) [+${ranked[0].score - ranked[1].score} pt edge].`;
+  }
+
+  document.getElementById('compareResult').innerHTML = `
+    <div class="duel-box">
+      <div style="font-weight:700;color:var(--purple);margin-bottom:0.75rem;">${esc(verdict)}</div>
+      <div class="grid">
+        <div class="card"><strong>${esc(resA.ev.name)} (${resA.score}/100)</strong><ul class="reasons">${resA.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
+        <div class="card"><strong>${esc(resB.ev.name)} (${resB.score}/100)</strong><ul class="reasons">${resB.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
+      </div>
+    </div>`;
+}
+
+// --- History & 1-5 Rating Persistence ---
+function saveHistory() {
+  localStorage.setItem(STORAGE_H, JSON.stringify(historyLog));
+  document.getElementById('histCount').textContent = historyLog.length;
+}
+
+function logEventFromQueue(id) {
+  const ev = queue.find(e => e.id === id);
+  if (!ev) return;
+  historyLog.unshift({
+    id: String(Date.now()),
+    eventName: ev.name,
+    orgName: ev.orgName,
+    isoDate: ev.isoDate,
+    topicTag: ev.topicTag || '',
+    rating: 4
+  });
+  saveHistory();
+  toast(`Logged "${ev.name}" — rate 1–5 in Past Attendance tab`);
+}
+
+function addManualHistory() {
+  const eventName = document.getElementById('hName').value.trim();
+  const orgName = document.getElementById('hOrg').value.trim();
+  const isoDate = document.getElementById('hDate').value;
+  if (!eventName || !orgName || !isoDate) { toast('Enter event name, org, and date'); return; }
+  historyLog.unshift({
+    id: String(Date.now()),
+    eventName,
+    orgName,
+    isoDate,
+    topicTag: document.getElementById('hTopic').value.trim().toLowerCase(),
+    rating: Number(document.getElementById('hRating').value)
+  });
+  saveHistory();
+  renderHistory();
+  document.getElementById('hName').value = '';
+  toast('Saved to attendance log');
+}
+
+function setRating(id, val) {
+  const item = historyLog.find(h => h.id === id);
+  if (item) { item.rating = val; saveHistory(); renderHistory(); }
+}
+
+function deleteHistory(id) {
+  historyLog = historyLog.filter(h => h.id !== id);
+  saveHistory();
+  renderHistory();
+}
+
+function renderHistory() {
+  document.getElementById('histCount').textContent = historyLog.length;
+  const stats = {};
+  historyLog.forEach(h => {
+    (stats[h.orgName] = stats[h.orgName] || []).push(Number(h.rating));
+  });
+  document.getElementById('orgSummary').innerHTML = Object.keys(stats).length
+    ? Object.entries(stats).sort((a, b) => b[1].length - a[1].length).map(([org, vals]) => {
+        const avg = (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2);
+        return `<div class="row-item"><strong>${esc(org)}</strong><span>${vals.length} attended • Avg ROI: <strong>${avg}/5</strong></span></div>`;
+      }).join('')
+    : '<div class="sub">No attendance records yet.</div>';
+
+  document.getElementById('historyList').innerHTML = historyLog.length
+    ? historyLog.map(h => `
+        <div class="row-item">
+          <div>
+            <strong>${esc(h.eventName)}</strong> <span class="tag">${esc(h.orgName)}</span>
+            ${h.topicTag ? `<span class="tag">#${esc(h.topicTag)}</span>` : ''}
+            <span style="color:var(--muted)"> • ${h.isoDate}</span>
+          </div>
+          <div class="stars">
+            ${[1,2,3,4,5].map(n => `<button class="${Number(h.rating) === n ? 'on' : ''}" onclick="setRating('${h.id}', ${n})">${n}★</button>`).join('')}
+            <button class="btn-ghost btn-sm" style="margin-left:6px;" onclick="deleteHistory('${h.id}')">✕</button>
+          </div>
+        </div>
+      `).join('')
+    : '<div class="sub">Mark a locked event as attended or add one above.</div>';
+}
+
+function exportBackup() {
+  const blob = new Blob([JSON.stringify({ queue, historyLog }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'tsegereda_event_optimizer_v6_2_backup.json';
+  a.click();
+}
+
+function importBackup() {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.json';
+  inp.onchange = e => {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const data = JSON.parse(ev.target.result);
+      if (Array.isArray(data.queue)) queue = data.queue;
+      if (Array.isArray(data.historyLog)) historyLog = data.historyLog;
+      saveQueue();
+      saveHistory();
+      renderHistory();
+      toast('Backup restored');
+    };
+    reader.readAsText(e.target.files[0]);
+  };
+  inp.click();
+}
+
+renderQueue();
+saveHistory();
+</script>
+</body>
+</html>
