@@ -11,9 +11,7 @@ The tool works like a small team, where each member has one job:
 - **Scout** reads a pasted invite and pulls out the title, host, date, time, and format.
 - **Scorekeeper** scores the event's value and its practical side.
 - **Judge** turns those scores into GO, MAYBE, SKIP, or CANNOT REGISTER.
-- **Gatekeeper** stops and asks you when the Scout was unsure, the score is borderline, or the event is paid.
 - **Planner** fits the best events into each week, with at most two per week.
-- **Diary** remembers what you attended and how you rated it, so future scores improve.
 - **Storyteller** explains each decision in plain English.
 
 ## Why
@@ -89,13 +87,7 @@ The agent is rules-based. It follows the same fixed rules as the Python engine a
 
 ### You make the call when it matters (browser app)
 
-The agent decides on its own only when it's confident and the stakes are low. It stops for you in three cases:
-
-- **Unsure parse:** a field it had to guess (see *Checking its own guesses* below).
-- **Borderline score:** the verdict is MAYBE, a score between 50 and 74.
-- **Paid event:** spending money is high stakes.
-
-When it stops, you choose **Approve: go**, **Hold**, or **Skip**, and you can add a short reason. Each choice goes into a **decision log**, and the summary shows how often you agreed with the agent. The log is saved with your backup file. Full events (CANNOT REGISTER) don't need a decision, because there's nothing to register for.
+The site decides every event itself, with no buttons to press. Each verdict comes from the event's criteria (value and logistics, blended) and from how it compares with the other events in the queue. Full events (CANNOT REGISTER) are never recommended, because there's nothing to register for.
 
 The Python engine doesn't have this approval step yet. Its planner and head-to-head use the same blended decision as the browser.
 

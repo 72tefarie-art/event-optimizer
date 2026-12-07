@@ -1170,13 +1170,11 @@ function renderGameBar() {
   const active = queue.length > 0;
   const rows = active ? buildRows() : [];
   const goN = rows.filter(r => r.final === 'GO').length;
-  const waitN = rows.filter(r => r.gate.length && !r.ev.humanVerdict).length;
   const locked = lastPlans.reduce((n, pl) => n + pl.locked.length, 0);
   const crew = [
     { face: '🔍', name: 'Scout', job: 'reads invites', stat: active ? `read ${rows.length}` : 'waiting for invites' },
     { face: '🧮', name: 'Scorekeeper', job: 'scores value + logistics', stat: active ? `scored ${rows.length}` : 'standing by' },
     { face: '⚖️', name: 'Judge', job: 'decides go / maybe / skip', stat: active ? `${goN} GO` : 'no verdicts yet' },
-    { face: '🚦', name: 'Gatekeeper', job: 'asks you when unsure', stat: active ? (waitN ? `${waitN} need you` : 'nothing for you') : 'standing by' },
     { face: '🗓️', name: 'Planner', job: 'locks the week', stat: `${locked} locked` },
     { face: '📔', name: 'Diary', job: 'logs your choices', stat: `${decisionLog.length} logged` },
     { face: '✍️', name: 'Storyteller', job: 'writes the reasons', stat: active ? 'reasons ready' : 'standing by' },
@@ -1312,13 +1310,10 @@ function renderAgentSummary() {
   renderGameBar();
   const rows = buildRows();
   const goCount = rows.filter(r => r.final === 'GO').length;
-  const waiting = rows.filter(r => r.gate.length && !r.ev.humanVerdict).length;
-  const decided = decisionLog.length;
-  const agreed = decisionLog.filter(x => x.agent === x.human).length;
   el.innerHTML = `
     <div class="card" style="border-left:4px solid var(--plum);">
       <h2>What the team recommends</h2>
-      <p>I read ${rows.length} invite${rows.length === 1 ? '' : 's'} and would go to ${goCount}.${waiting ? ` ${waiting} ${waiting === 1 ? 'needs' : 'need'} your call.` : ''}</p>
+      <p>I read ${rows.length} invite${rows.length === 1 ? '' : 's'} and would go to ${goCount}.</p>
       <ol>${rows.map(r => `
         <li style="margin-bottom:0.6rem;">
           <span class="badge">${esc(r.final)}</span>
@@ -1326,21 +1321,9 @@ function renderAgentSummary() {
           ${r.ev.humanVerdict ? '<span class="tag">you decided</span>' : ''}
           <div>${esc(r.ex.headline)}</div>
           <div style="color:var(--muted);font-size:0.85rem;">${esc(r.ex.why.join(' '))}</div>
-          ${r.gate.length && !r.ev.humanVerdict ? `
-            <div class="card" style="background:var(--paper-deep);margin:0.4rem 0 0;">
-              <div style="font-weight:700;">🚦 Gatekeeper asks: your call</div>
-              <div style="font-size:0.85rem;">Why I'm asking: ${esc(r.gate.join(' '))}</div>
-              <input id="why-${r.ev.id}" type="text" placeholder="Why? (optional, saved to the log)" style="margin:0.4rem 0;">
-              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
-                <button class="btn-primary btn-sm" onclick="humanDecide('${r.ev.id}','GO')">Approve: go</button>
-                <button class="btn-ghost btn-sm" onclick="humanDecide('${r.ev.id}','MAYBE')">Hold</button>
-                <button class="btn-ghost btn-sm" onclick="humanDecide('${r.ev.id}','SKIP')">Skip</button>
-              </div>
-            </div>` : ''}
         </li>`).join('')}
       </ol>
-      ${decided ? `<p style="color:var(--muted);font-size:0.85rem;">Diary: you have decided ${decided} time${decided === 1 ? '' : 's'} and agreed with the agent ${agreed} time${agreed === 1 ? '' : 's'}.</p>` : ''}
-      <p style="color:var(--muted);font-size:0.85rem;">Clear, confident calls are made automatically. Anything unsure, borderline, or paid waits for you. The weekly plan below locks at most two events per ISO week.</p>
+      <p style="color:var(--muted);font-size:0.85rem;">Every event gets a verdict from the criteria and the comparison, with no buttons to press. The weekly plan below locks at most two events per ISO week.</p>
     </div>`;
 }
 
