@@ -2,8 +2,6 @@
 
 <p align="center"><img src="assets/clipboard-frame.jpg" alt="Event Optimizer in a leopard clipboard frame" width="260"></p>
 
-**Note on review flags:** the parser reads phrases from the event text. When the host line or a phrase is missing, it falls back to a default and flags the event for review. Many normal events will be flagged for that reason. This is deliberate: it's better to check than to trust a guess.
-
 **Links:** [Repo](https://github.com/72tefarie-art/event-optimizer) · [Live app](https://72tefarie-art.github.io/event-optimizer/)
 
 A tool that scores, ranks, and schedules event invites. It ships in two parts that follow the same rules:
@@ -27,6 +25,8 @@ A tool that scores, ranks, and schedules event invites. It ships in two parts th
 ## Browser app (`index.html`)
 
 Open the file in a browser, or host it with GitHub Pages.
+
+**Note on review flags:** the parser reads phrases from the event text. When the host line or a phrase is missing, it falls back to a default and flags the event for review. Many normal events will be flagged for that reason. This is deliberate: it's better to check than to trust a guess.
 
 ![Planner inside the clipboard frame](assets/screenshot.png)
 
