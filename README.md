@@ -1,5 +1,7 @@
 # Event Optimizer (v6.3)
 
+**Note on review flags:** the parser reads phrases from the event text. When the host line or a phrase is missing, it falls back to a default and flags the event for review. Many normal events will be flagged for that reason. This is deliberate: it's better to check than to trust a guess.
+
 **Links:** [Repo](https://github.com/72tefarie-art/event-optimizer) · [Live app](https://72tefarie-art.github.io/event-optimizer/)
 
 A tool that scores, ranks, and schedules event invites. It ships in two parts that follow the same rules:
@@ -14,13 +16,15 @@ A tool that scores, ranks, and schedules event invites. It ships in two parts th
 - **Topic fatigue**: penalizes a topic tag you've attended 2+ times in the last 30 days (-10 pts).
 - **Learned org ROI** (`learned_org_adjustment`): uses only rated events from the 365 days before the event date. Averages of 4.5+ add 10 pts, 3.8+ add 5 pts, 2.7 or below subtracts 5 pts, and 2.2 or below subtracts 10 pts.
 - **Head-to-head** (`compare_two`): picks a winner between two events and gives a written verdict.
+- **Likelihood**: each score maps to a probability with a logistic curve centred on 70 (70 → 50%, 85 → ~87%, 55 → ~13%).
+- **Review flags** (`uncertain_reasons`, `confirm_event`): each event records how sure the parser was about its tier, macro window, happy-hour wording, date, time, and host. A field with confidence below 0.7 gets a "Review" flag. So does any event that ends up within 5 points of another top-three contender. `confirm_event` marks an event as checked and can correct its tier.
 - **Attendance log** (`AttendanceHistory`): `load()` and `save()` read and write `attendance_log.json`. Logged events are unrated until you rate them. Org names match regardless of spaces or punctuation, so "National IQ" and "NationalIQ" are the same org.
 
 ## Browser app (`index.html`)
 
 Open the file in a browser, or host it with GitHub Pages.
 
-1. **Plan**: paste Luma event page text, add a topic tag, and click Optimize Schedule. Use Generate Luma RSVP Blurb on a locked event to copy a registration blurb.
+1. **Plan**: paste Luma event page text, add a topic tag, and click Optimize Schedule. Use Generate Luma RSVP Blurb on a locked event to copy a registration blurb. Each card shows a likelihood percentage. Events that need a look appear in a "Review before deciding" panel at the top: correct the tier if it's wrong, then click Confirm.
 2. **Compare**: pick two queued events to see both score breakdowns side by side.
 3. **Track**: click + Mark Attended on a locked event, then tap 1★–5★ to rate it. Ratings feed the learned org ROI.
 

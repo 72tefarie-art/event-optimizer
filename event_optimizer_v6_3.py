@@ -13,7 +13,9 @@ Rules:
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field, fields
+import math
+import re
+from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
@@ -30,6 +32,12 @@ TOPIC_WINDOW_DAYS = 30
 RATING_WINDOW_DAYS = 365
 MAX_ORG_VISITS_90D = 2
 MAX_TOPIC_VISITS_30D = 2
+
+# Review layer
+REVIEW_CONFIDENCE = 0.7      # fields below this need a look
+CLOSE_CALL_POINTS = 5        # top-3 scores this close are flagged
+P_MIDPOINT = 70              # score that means ~50% likely good
+P_SLOPE = 8                  # smaller = sharper probability curve
 
 
 class ExclusivityTier(Enum):
@@ -82,6 +90,87 @@ def _clean_rating(value) -> Optional[int]:
     return max(1, min(5, int(value)))
 
 
+TIER_RULES = [
+    (40, ["private event", "by invitation only", "hand-picked", "hand picked"], ["invite only", "invite-only", "invitation"]),
+    (30, ["unlisted"], ["member drop", "calendar link"]),
+    (20, ["approval required", "request to join"], ["manual approval", "apply to join"]),
+    (10, ["summit"], ["conference"]),
+]
+
+MACRO_RULES = [
+    ("DC / DMV Deep Tech Week", ["deep tech week"], []),
+    ("DC Startup & Tech Week", ["startup & tech week", "startup and tech week", "dc tech week"], []),
+    ("Techsgiving Week", ["techsgiving"], []),
+    ("End-of-Year Finale", ["wrapped", "year-end", "end of year", "holiday party", "holiday salon"], []),
+]
+
+HAPPY_HOUR_STRONG = ["happy hour"]
+HAPPY_HOUR_LOOSE = ["mixer", "networking drinks", "cocktails"]
+
+# A negation word just before a phrase cancels it: "not a private event".
+NEGATION_RE = re.compile(r"\b(?:not|no|isn'?t|aren'?t|without|non)[\s-]+(?:an?\s+|the\s+)?$", re.IGNORECASE)
+
+
+def detect_phrase(text_lower: str, strong: list[str], loose: list[str], not_found_conf: float = 0.5) -> tuple[bool, float]:
+    """Returns (hit, confidence). Strong phrase = 1.0, loose phrase = 0.7, nothing found = not_found_conf."""
+    def has(phrase: str) -> bool:
+        idx = text_lower.find(phrase)
+        while idx != -1:
+            if not NEGATION_RE.search(text_lower[max(0, idx - 24):idx]):
+                return True
+            idx = text_lower.find(phrase, idx + 1)
+        return False
+
+    if any(has(p) for p in strong):
+        return True, 1.0
+    if any(has(p) for p in loose):
+        return True, 0.7
+    return False, not_found_conf
+
+
+def extract_event_fields(text: str) -> dict[str, tuple]:
+    """Reads tier, macro window and happy-hour wording from event text, with a confidence for each."""
+    lower = text.lower()
+
+    tier_value, tier_conf = 0, 0.5
+    for value, strong, loose in TIER_RULES:
+        hit, conf = detect_phrase(lower, strong, loose)
+        if hit:
+            tier_value, tier_conf = value, conf
+            break
+
+    # Absence of a special macro window is informative, so it gets 0.8 rather than 0.5.
+    macro_value, macro_conf = "Regular Cadence", 0.8
+    for value, strong, loose in MACRO_RULES:
+        hit, conf = detect_phrase(lower, strong, loose)
+        if hit:
+            macro_value, macro_conf = value, conf
+            break
+
+    hh_hit, hh_conf = detect_phrase(lower, HAPPY_HOUR_STRONG, HAPPY_HOUR_LOOSE, not_found_conf=0.8)
+
+    return {
+        "tier": (tier_value, tier_conf),
+        "macro": (macro_value, macro_conf),
+        "happy_hour": (hh_hit, hh_conf),
+    }
+
+
+def p_good(score: float) -> float:
+    """Logistic probability that an event with this score is worth attending."""
+    return 1 / (1 + math.exp(-(score - P_MIDPOINT) / P_SLOPE))
+
+
+FIELD_LABELS = {
+    "tier": "access tier",
+    "macro": "macro window",
+    "happy_hour": "happy-hour wording",
+    "time": "start time",
+    "date": "date",
+    "org": "host name",
+}
+
+
 @dataclass(frozen=True)
 class EventCandidate:
     name: str
@@ -111,6 +200,9 @@ class EventCandidate:
     # Friction & Energy
     commute_manageable: bool = True
     excited_to_go: bool = True
+    # Review layer: confidence per extracted field (1.0 = certain, 0.5 = default), and user confirmation
+    field_confidence: dict = field(default_factory=dict)
+    confirmed: bool = False
 
     @property
     def parsed_date(self) -> date:
@@ -153,6 +245,7 @@ class EventEvaluation:
     score: int
     band: str
     reasons: list[str] = field(default_factory=list)
+    review: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -479,6 +572,19 @@ def _optimize_single_iso_week(
 
     qualifying.sort(key=lambda r: (r.score, r.event.exclusivity.value), reverse=True)
 
+    # Review flags: uncertain fields, plus close calls among the top three contenders
+    for item in qualifying:
+        item.review = uncertain_reasons(item.event)
+    contenders = qualifying[:3]
+    for i, a in enumerate(contenders):
+        for b in contenders[i + 1:]:
+            if abs(a.score - b.score) >= CLOSE_CALL_POINTS:
+                continue
+            if not a.event.confirmed:
+                a.review.append(f"Close call: within {CLOSE_CALL_POINTS} pts of '{b.event.name}' ({b.score} vs {a.score}).")
+            if not b.event.confirmed:
+                b.review.append(f"Close call: within {CLOSE_CALL_POINTS} pts of '{a.event.name}' ({a.score} vs {b.score}).")
+
     # Step 1: same date and time slot collisions
     slot_winners: dict[tuple[str, TimeSlot], EventEvaluation] = {}
     collision_free: list[EventEvaluation] = []
@@ -557,6 +663,28 @@ def optimize_schedule(
     return plans
 
 
+def uncertain_reasons(event: EventCandidate) -> list[str]:
+    """Plain-language reasons for uncertain fields (empty once the event is confirmed)."""
+    if event.confirmed:
+        return []
+    reasons = []
+    for key, conf in event.field_confidence.items():
+        if conf < REVIEW_CONFIDENCE:
+            why = "not found in the text, using a default" if conf == 0.5 else "only a loose match"
+            reasons.append(f"Unsure about {FIELD_LABELS.get(key, key)}: {why}.")
+    return reasons
+
+
+def confirm_event(event: EventCandidate, tier: ExclusivityTier | None = None) -> EventCandidate:
+    """Marks the event as checked by you, optionally correcting its tier."""
+    return replace(
+        event,
+        exclusivity=tier or event.exclusivity,
+        field_confidence={k: 1.0 for k in event.field_confidence},
+        confirmed=True,
+    )
+
+
 # --- Demo ----------------------------------------------------------------------
 # The demo reads and writes its own log file (attendance_log.demo.json), so running it
 # never touches your real attendance_log.json.
@@ -612,12 +740,17 @@ def _print_plans(plans: list[WeeklyPlan]) -> None:
     for p in plans:
         print(f"=== {p.week_label} LOCKED ({len(p.locked)}) ===")
         for item in p.locked:
-            print(f"  [LOCKED] {item.score}/100 | {item.event.iso_date} | {item.event.name}")
+            print(f"  [LOCKED] {item.score}/100 ({p_good(item.score):.0%} likely good) | {item.event.iso_date} | {item.event.name}")
+            for r in item.review:
+                print(f"       ! REVIEW: {r}")
         for item in p.evicted:
             print(f"  [EVICTED] {item.score}/100 | {item.event.name} -> {item.reasons[-1]}")
 
 
 def main() -> None:
+    sample = "Not a private event. Happy hour with founders, 6 PM - 8 PM"
+    print("Text check:", extract_event_fields(sample))
+
     history = AttendanceHistory.load(DEMO_LOG_PATH)
     if not history.records:
         history.records = _demo_seed_records()

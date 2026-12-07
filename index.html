@@ -228,6 +228,80 @@ function isSameEventRecord(rec, eventName, isoDate) {
   return normKey(rec.eventName) === normKey(eventName) && rec.isoDate === isoDate;
 }
 
+// --- Review layer: confidence per extracted field, probability from score ---
+const REVIEW_CONFIDENCE = 0.7;   // fields below this need a look
+const CLOSE_CALL_POINTS = 5;     // top-3 scores this close are flagged
+const P_MIDPOINT = 70;           // score that means ~50% likely good
+const P_SLOPE = 8;               // smaller = sharper probability curve
+const TIER_OPTIONS = [
+  [40, 'Tier 1: Hand-Picked Private (+40)'],
+  [30, 'Tier 2: Unlisted Member Drop (+30)'],
+  [20, 'Tier 3: Approval Required (+20)'],
+  [10, 'Tier 4: Large Curated Summit (+10)'],
+  [0, 'Tier 5: Open Public (+0)'],
+];
+const TIER_RULES = [
+  { value: 40, strong: ['private event', 'by invitation only', 'hand-picked', 'hand picked'], loose: ['invite only', 'invite-only', 'invitation'] },
+  { value: 30, strong: ['unlisted'], loose: ['member drop', 'calendar link'] },
+  { value: 20, strong: ['approval required', 'request to join'], loose: ['manual approval', 'apply to join'] },
+  { value: 10, strong: ['summit'], loose: ['conference'] },
+];
+const MACRO_RULES = [
+  { value: 'DC / DMV Deep Tech Week', strong: ['deep tech week'], loose: [] },
+  { value: 'DC Startup & Tech Week', strong: ['startup & tech week', 'startup and tech week', 'dc tech week'], loose: [] },
+  { value: 'Techsgiving Week', strong: ['techsgiving'], loose: [] },
+  { value: 'End-of-Year Finale', strong: ['wrapped', 'year-end', 'end of year', 'holiday party', 'holiday salon'], loose: [] },
+];
+const HAPPY_HOUR_STRONG = ['happy hour'];
+const HAPPY_HOUR_LOOSE = ['mixer', 'networking drinks', 'cocktails'];
+// A negation word just before a phrase cancels it: "not a private event".
+const NEGATION_RE = /\b(not|no|isn'?t|aren'?t|without|non)[\s-]+(an?\s+|the\s+)?$/i;
+const FIELD_LABELS = { tier: 'access tier', macro: 'macro window', happyHour: 'happy-hour wording', time: 'start time', date: 'date', org: 'host name' };
+
+// Returns { hit, conf }: strong phrase 1.0, loose phrase 0.7, nothing found notFoundConf (default 0.5).
+function detectPhrase(lower, strong, loose = [], notFoundConf = 0.5) {
+  const has = phrase => {
+    let idx = lower.indexOf(phrase);
+    while (idx !== -1) {
+      if (!NEGATION_RE.test(lower.slice(Math.max(0, idx - 24), idx))) return true;
+      idx = lower.indexOf(phrase, idx + 1);
+    }
+    return false;
+  };
+  if (strong.some(has)) return { hit: true, conf: 1.0 };
+  if (loose.some(has)) return { hit: true, conf: 0.7 };
+  return { hit: false, conf: notFoundConf };
+}
+
+function detectTier(lower) {
+  for (const rule of TIER_RULES) {
+    const r = detectPhrase(lower, rule.strong, rule.loose);
+    if (r.hit) return { value: rule.value, conf: r.conf };
+  }
+  return { value: 0, conf: 0.5 };
+}
+
+function detectMacro(lower) {
+  for (const rule of MACRO_RULES) {
+    const r = detectPhrase(lower, rule.strong, rule.loose);
+    if (r.hit) return { value: rule.value, conf: r.conf };
+  }
+  // Absence of a special macro window is informative, so it gets 0.8 rather than 0.5.
+  return { value: 'Regular Cadence', conf: 0.8 };
+}
+
+function pGood(score) {
+  return 1 / (1 + Math.exp(-(score - P_MIDPOINT) / P_SLOPE));
+}
+
+// Plain-language reasons for uncertain fields (none once the event is confirmed).
+function uncertainReasons(ev) {
+  if (ev.confirmed) return [];
+  return Object.entries(ev.conf || {})
+    .filter(([, c]) => c < REVIEW_CONFIDENCE)
+    .map(([k, c]) => `Unsure about ${FIELD_LABELS[k] || k}: ${c === 0.5 ? 'not found in the text, using a default' : 'only a loose match'}.`);
+}
+
 function switchTab(name, btn) {
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -308,17 +382,24 @@ function parseLumaText(raw) {
   const skip = ['explore', 'sign in', 'create event', 'discover', 'luma', 'hosted by'];
   const name = lines.find(l => l.length > 4 && !skip.includes(l.toLowerCase())) || 'Untitled Event';
 
+  // Confidence per extracted field (1.0 certain, 0.7 loose, 0.5 defaulted)
+  const conf = {};
   let orgName = document.getElementById('orgInput').value.trim();
-  if (!orgName) {
+  if (orgName) {
+    conf.org = 1.0;
+  } else {
     const hostedIdx = lines.findIndex(l => /^hosted by$/i.test(l));
     if (hostedIdx !== -1 && lines[hostedIdx + 1]) {
       orgName = lines[hostedIdx + 1];
+      conf.org = 0.9;
     } else {
       orgName = name.split(':')[0].trim().slice(0, 32) || 'Unknown Org';
+      conf.org = 0.5;
     }
   }
 
   let isoDate = document.getElementById('dateOverride').value;
+  conf.date = isoDate ? 1.0 : 0.5;
   if (!isoDate) {
     const now = new Date();
     const currentMonth1Based = now.getMonth() + 1;
@@ -327,6 +408,7 @@ function parseLumaText(raw) {
     let day = now.getDate();
     const dateMatch = raw.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:,?\s+(20\d{2}))?\b/i);
     if (dateMatch) {
+      conf.date = dateMatch[3] ? 1.0 : 0.8;
       month = MONTHS[dateMatch[1].toLowerCase()] || month;
       day = parseInt(dateMatch[2], 10);
       // Roll into next year only if no explicit year is given and parsed month is >2 months behind current month
@@ -342,8 +424,10 @@ function parseLumaText(raw) {
 
   let startHour = 18;
   let duration = 2.5;
+  conf.time = 0.5;
   const timeMatch = raw.match(/(\d{1,2}):(\d{2})\s*(AM|PM)\s*(?:-|–|to)\s*(\d{1,2}):(\d{2})\s*(AM|PM)/i);
   if (timeMatch) {
+    conf.time = 1.0;
     let h1 = parseInt(timeMatch[1], 10);
     if (timeMatch[3].toUpperCase() === 'PM' && h1 !== 12) h1 += 12;
     if (timeMatch[3].toUpperCase() === 'AM' && h1 === 12) h1 = 0;
@@ -358,18 +442,21 @@ function parseLumaText(raw) {
   const season = [12,1,2].includes(month) ? 'winter' : ([3,4,5].includes(month) ? 'spring' : ([6,7,8].includes(month) ? 'summer' : 'fall'));
 
   const override = document.getElementById('tierSelect').value;
-  let exclusivity = 0;
-  if (override !== 'AUTO') exclusivity = parseInt(override, 10);
-  else if (lower.includes('private event') || lower.includes('by invitation only')) exclusivity = 40;
-  else if (lower.includes('unlisted')) exclusivity = 30;
-  else if (lower.includes('approval required') || lower.includes('request to join')) exclusivity = 20;
-  else if (lower.includes('summit') || lower.includes('conference')) exclusivity = 10;
+  let exclusivity;
+  if (override !== 'AUTO') {
+    exclusivity = parseInt(override, 10);
+    conf.tier = 1.0;
+  } else {
+    const t = detectTier(lower);
+    exclusivity = t.value;
+    conf.tier = t.conf;
+  }
 
-  let macro = 'Regular Cadence';
-  if (lower.includes('deep tech week')) macro = 'DC / DMV Deep Tech Week';
-  else if (lower.includes('startup & tech week') || lower.includes('startup and tech week') || lower.includes('dc tech week')) macro = 'DC Startup & Tech Week';
-  else if (lower.includes('techsgiving')) macro = 'Techsgiving Week';
-  else if (lower.includes('wrapped') || lower.includes('year-end') || lower.includes('end of year') || lower.includes('holiday party') || lower.includes('holiday salon')) macro = 'End-of-Year Finale';
+  const m = detectMacro(lower);
+  const macro = m.value;
+  conf.macro = m.conf;
+  const happy = detectPhrase(lower, HAPPY_HOUR_STRONG, HAPPY_HOUR_LOOSE, 0.8);
+  conf.happyHour = happy.conf;
 
   return {
     id: String(Date.now() + Math.random()),
@@ -385,14 +472,16 @@ function parseLumaText(raw) {
     duration,
     exclusivity,
     macro,
-    isHappyHour: /\b(happy hour|mixer|networking drinks|cocktails)\b/i.test(raw),
+    isHappyHour: happy.hit,
     isFamiliarOrg: document.getElementById('chkFamiliar').checked,
     isDifferent: document.getElementById('chkDifferent').checked,
     nodes: document.getElementById('chkNodes').checked,
     output: document.getElementById('chkOutput').checked,
     tightFormat: duration <= 3.0,
     commuteOk: document.getElementById('chkCommute').checked,
-    excited: document.getElementById('chkExcited').checked
+    excited: document.getElementById('chkExcited').checked,
+    conf,
+    confirmed: false
   };
 }
 
@@ -512,6 +601,19 @@ function optimizeSingleWeek(weekLabel, weekEvents) {
 
   qualifying.sort((a, b) => (b.score - a.score) || (b.ev.exclusivity - a.ev.exclusivity));
 
+  // Review flags: uncertain fields, plus close calls among the top three contenders
+  qualifying.forEach(item => { item.review = uncertainReasons(item.ev); });
+  rejected.forEach(item => { item.review = []; });
+  const contenders = qualifying.slice(0, 3);
+  for (let i = 0; i < contenders.length; i++) {
+    for (let j = i + 1; j < contenders.length; j++) {
+      const a = contenders[i], b = contenders[j];
+      if (Math.abs(a.score - b.score) >= CLOSE_CALL_POINTS) continue;
+      if (!a.ev.confirmed) a.review.push(`Close call: within ${CLOSE_CALL_POINTS} pts of "${b.ev.name}" (${b.score} vs ${a.score}).`);
+      if (!b.ev.confirmed) b.review.push(`Close call: within ${CLOSE_CALL_POINTS} pts of "${a.ev.name}" (${a.score} vs ${b.score}).`);
+    }
+  }
+
   const slotWinners = {};
   const collisionFree = [];
   qualifying.forEach(item => {
@@ -566,7 +668,8 @@ function runSchedule() {
     <div class="card ${cls}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
         <div>
-          <span class="badge">${x.score}/100</span>
+          <span class="badge">${x.score}/100 · ~${Math.round(pGood(x.score) * 100)}% likely good</span>
+          ${(x.review || []).length ? `<span class="tag" style="background:#fff3cd;">Review</span>` : ''}
           <strong>${esc(x.ev.name)}</strong>
           <span class="tag">${esc(x.ev.orgName)}</span>
           ${x.ev.topicTag ? `<span class="tag">#${esc(x.ev.topicTag)}</span>` : ''}
@@ -579,6 +682,7 @@ function runSchedule() {
           </div>` : ''}
       </div>
       <ul class="reasons">${x.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+      ${(x.review || []).length ? `<ul class="reasons" style="color:#8a6d00;">${x.review.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       ${isLocked ? `
         <div id="blurb-box-${x.ev.id}" class="blurb-box" style="display:none;">
           <div id="blurb-text-${x.ev.id}" class="blurb-text"></div>
@@ -590,12 +694,45 @@ function runSchedule() {
     </div>`;
   };
 
-  document.getElementById('results').innerHTML = lastPlans.map(p => `
+  // Review panel: every scheduled event (locked or evicted) with open questions and not yet confirmed
+  const flagged = lastPlans.flatMap(p => [...p.locked, ...p.evicted]).filter(x => (x.review || []).length && !x.ev.confirmed);
+  const reviewPanel = flagged.length ? `
+    <div class="card" style="border-left:4px solid #d4a017;">
+      <h2>Review before deciding (${flagged.length})</h2>
+      <p style="color:var(--muted);font-size:0.85rem;">Check these against the original invite. Correct the tier if needed, then confirm.</p>
+      ${flagged.map(x => `
+        <div style="border-top:1px solid var(--muted);padding:0.5rem 0;">
+          <strong>${esc(x.ev.name)}</strong>
+          <span style="color:var(--muted);font-size:0.83rem;"> • ${x.ev.isoDate}</span>
+          <ul class="reasons">${x.review.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+          <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
+            <select id="tier-${x.ev.id}">
+              ${TIER_OPTIONS.map(([v, label]) => `<option value="${v}" ${v === x.ev.exclusivity ? 'selected' : ''}>${label}</option>`).join('')}
+            </select>
+            <button class="btn-primary btn-sm" onclick="confirmEvent('${x.ev.id}')">Confirm</button>
+          </div>
+        </div>`).join('')}
+    </div>` : '';
+
+  document.getElementById('results').innerHTML = reviewPanel + lastPlans.map(p => `
     <div class="week-banner">ISO Week ${p.weekLabel} — ${p.locked.length}/2 Slots Locked</div>
     ${p.locked.length ? `<h2>Locked (${p.locked.length})</h2>` + p.locked.map(x => renderCard(x, 'locked', true)).join('') : ''}
     ${p.evicted.length ? `<h2>Evicted (${p.evicted.length})</h2>` + p.evicted.map(x => renderCard(x, 'evicted', false)).join('') : ''}
     ${p.rejected.length ? `<h2>Filtered Out (${p.rejected.length})</h2>` + p.rejected.map(x => renderCard(x, 'rejected', false)).join('') : ''}
   `).join('');
+}
+
+// Marks an event as checked by you, optionally correcting its tier, then re-runs the schedule.
+function confirmEvent(id) {
+  const ev = queue.find(e => e.id === id);
+  if (!ev) { toast('Event not found', true); return; }
+  const sel = document.getElementById(`tier-${id}`);
+  if (sel) ev.exclusivity = parseInt(sel.value, 10);
+  ev.conf = Object.fromEntries(Object.keys(ev.conf || {}).map(k => [k, 1.0]));
+  ev.confirmed = true;
+  saveQueue();
+  runSchedule();
+  toast('Confirmed');
 }
 
 // --- Queue Actions ---
