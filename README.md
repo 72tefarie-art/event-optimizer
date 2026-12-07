@@ -33,7 +33,7 @@ It's for anyone who receives more invitations than they can attend and wants a c
 - **Side-by-side comparison:** when two events are queued, the comparison appears on its own, with the same decision score the agent uses.
 - **Copy-ready RSVP blurb:** generate a registration blurb for any locked event.
 - **Backup and move:** export your data to a file and import it into another browser.
-- **Two engines, one set of rules:** a browser app for everyday use and a Python engine for scripting and batch work. The scoring and decision rules match; the planner and approval step are noted under Agent mode.
+- **Two engines, one set of rules:** a browser app for everyday use and a Python engine for scripting and batch work. The scoring, decision, planner and head-to-head rules match.
 
 ## How it works
 
@@ -42,7 +42,7 @@ It's for anyone who receives more invitations than they can attend and wants a c
 - **Topic limit:** a topic you've attended 2 or more times in the last 30 days loses 10 points.
 - **Learned from your ratings:** for each organization, the average of your ratings over the past 365 days adjusts the score. An average of 4.5 or higher adds 10 points, 3.8 or higher adds 5, 2.7 or lower subtracts 5, and 2.2 or lower subtracts 10.
 - **Cut-off:** events scoring below 55 on value are rejected.
-- **Weekly plan:** each ISO week (Monday to Sunday) gets at most two locked events. The browser planner ranks events on the blended decision (value 60%, logistics 40%, see below), so an event that cannot be registered for is never locked. It sets aside any event that is full or skipped, avoids two events in the same time slot, and avoids back-to-back evenings, except for Tier 1 private invites.
+- **Weekly plan:** each ISO week (Monday to Sunday) gets at most two locked events. Both engines rank events on the blended decision (value 60%, logistics 40%, see below), so an event that cannot be registered for is never locked. It sets aside any event that is full or skipped, avoids two events in the same time slot, and avoids back-to-back evenings, except for Tier 1 private invites.
 - **Likelihood:** each score maps to a percentage using a fixed curve centred on 70 (70 is about 50%, 85 is about 87%, and 55 is about 13%).
 
 ### Logistics rubric (Python engine and browser app)
@@ -60,7 +60,7 @@ A separate 0–100 check for the practical side of an invite. It is combined wit
 | Group size | 5 | 100+ attendees 8, 20–99 6, under 20 4, not shown 5 |
 | Goal fit | 10 | Your judgment against your current goal, 0–10 |
 
-`rubric_score(EventLogistics(...))` in Python returns the total, a band, and the points from each criterion. The browser app uses the same rubric.
+`rubric_score(EventLogistics(...))` in Python returns the total, a band, and the points from each criterion. The browser app uses the same rubric. When the Python planner has no logistics for an event, it uses the defaults: unknown seats, in person, 2 hours, no prep, no output, free, host 5, group size not shown, goal fit 5.
 
 ### Go / no-go decision (Python engine and browser app)
 
@@ -97,7 +97,7 @@ The agent decides on its own only when it's confident and the stakes are low. It
 
 When it stops, you choose **Approve: go**, **Hold**, or **Skip**, and you can add a short reason. Each choice goes into a **decision log**, and the summary shows how often you agreed with the agent. The log is saved with your backup file. Full events (CANNOT REGISTER) don't need a decision, because there's nothing to register for.
 
-The Python engine doesn't have this approval step yet, and its weekly planner still ranks on the value score alone. The browser planner uses the blended decision, so the two can differ until that is ported.
+The Python engine doesn't have this approval step yet. Its planner and head-to-head use the same blended decision as the browser.
 
 ### Watch the team work (browser app)
 
@@ -152,7 +152,7 @@ The demo writes to `attendance_log.demo.json`, so it never touches your real `at
 ## Development philosophy
 
 - **Plain and inspectable:** the Python engine uses only the standard library, and the browser app is a single HTML file with no build step. You can read every rule in one place.
-- **Same rules everywhere:** the browser and Python versions share field names, scoring rules, and data formats. When a rule changes, both should change together. The planner gap noted under Agent mode is the one known difference.
+- **Same rules everywhere:** the browser and Python versions share field names, scoring rules, and data formats. When a rule changes, both should change together.
 - **Show uncertainty instead of hiding it:** when the parser isn't sure, it says so and asks you to check, rather than quietly guessing.
 - **Your ratings are the source of truth:** the tool learns from what you actually experienced, not from a fixed opinion about any organization.
 - **Keep old data working:** older backups and files still load, so a schema change never strands your history.
@@ -174,5 +174,4 @@ The browser app and the Python version use the same record fields: `eventId`, `e
 - The scores reflect the rules you set. They do not measure how good an event actually is.
 - The percentages come from a fixed formula. They have not yet been checked against real outcomes.
 - The parser works on pasted text, so it may miss details on event pages with unusual layouts.
-- The Python weekly planner ranks on the value score alone, while the browser planner uses the blended decision.
 - Data lives in one browser. Use Export JSON to keep a copy.

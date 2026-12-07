@@ -263,11 +263,15 @@ class EventEvaluation:
         "EVICTED_BACK_TO_BACK",
         "EVICTED_WEEKLY_CAP",
         "REJECTED",
+        "CANNOT_REGISTER",
+        "SKIP",
     ]
     score: int
     band: str
     reasons: list[str] = field(default_factory=list)
     review: list[str] = field(default_factory=list)
+    blended: Optional[float] = None               # value (60%) + logistics (40%), set by the planner
+    verdict: Optional[str] = None                 # GO / MAYBE / SKIP / CANNOT REGISTER, set by the planner
 
 
 @dataclass
@@ -550,10 +554,16 @@ def compare_two(
     option_a: EventCandidate,
     option_b: EventCandidate,
     history: AttendanceHistory | None = None,
+    logistics: dict[str, EventLogistics] | None = None,
 ) -> dict:
-    """Head-to-head comparison of two events, with a winner and a written verdict."""
+    """Head-to-head comparison of two events, with a winner and a written verdict.
+    Ranks on the same blended decision as the planner and the browser app."""
     eval_a = score_single_event(option_a, history=history)
     eval_b = score_single_event(option_b, history=history)
+    for ev_eval in (eval_a, eval_b):
+        ev_eval.decision = decide(ev_eval, (logistics or {}).get(ev_eval.event.name) or EventLogistics(name=ev_eval.event.name))
+        ev_eval.blended = ev_eval.decision.score
+        ev_eval.verdict = ev_eval.decision.verdict
 
     if eval_a.status == "REJECTED" and eval_b.status != "REJECTED":
         winner, runner_up = eval_b, eval_a
@@ -565,16 +575,17 @@ def compare_two(
         winner, runner_up = eval_a, eval_b
         verdict = f"SKIP BOTH — Neither cleared the 55-pt bar ({eval_a.band} vs. {eval_b.band})."
     else:
+        # A bookable event ranks ahead of a full one, then the blended decision decides.
         ranked = sorted(
             [eval_a, eval_b],
-            key=lambda x: (x.score, x.event.exclusivity.value),
+            key=lambda x: (x.verdict != "CANNOT REGISTER", x.blended, x.event.exclusivity.value),
             reverse=True,
         )
         winner, runner_up = ranked[0], ranked[1]
-        margin = winner.score - runner_up.score
+        margin = round(winner.blended - runner_up.blended, 1)
         verdict = (
-            f"PICK '{winner.event.name}' ({winner.score}/100) over '{runner_up.event.name}' "
-            f"({runner_up.score}/100) [+{margin} pt edge]."
+            f"PICK '{winner.event.name}' ({winner.blended}/100, {winner.verdict}) over "
+            f"'{runner_up.event.name}' ({runner_up.blended}/100, {runner_up.verdict}) [+{margin} pt edge]."
         )
 
     return {"verdict": verdict, "winner": winner, "runner_up": runner_up}
@@ -586,16 +597,34 @@ def _optimize_single_iso_week(
     max_events: int = 2,
     allow_back_to_back_evenings: bool = False,
     history: AttendanceHistory | None = None,
+    logistics: dict[str, EventLogistics] | None = None,
 ) -> WeeklyPlan:
     qualifying: list[EventEvaluation] = []
     evicted: list[EventEvaluation] = []
     rejected: list[EventEvaluation] = []
 
+    # Same decision as the browser app: value and logistics blended, full events set aside.
+    # An event with no logistics given uses the defaults, as the browser does for missing fields.
     for ev in events:
         res = score_single_event(ev, history=history)
-        (rejected if res.status == "REJECTED" else qualifying).append(res)
+        log = (logistics or {}).get(ev.name) or EventLogistics(name=ev.name)
+        decision = decide(res, log)
+        res.blended = decision.score
+        res.verdict = decision.verdict
+        if res.status == "REJECTED":
+            rejected.append(res)
+            continue
+        if decision.verdict in ("CANNOT REGISTER", "SKIP"):
+            res.status = "CANNOT_REGISTER" if decision.verdict == "CANNOT REGISTER" else "SKIP"
+            res.reasons.append(
+                "Full: waitlist only, so it cannot be locked." if decision.verdict == "CANNOT REGISTER"
+                else f"Blended {decision.score}/100 is below the go/maybe line."
+            )
+            evicted.append(res)
+            continue
+        qualifying.append(res)
 
-    qualifying.sort(key=lambda r: (r.score, r.event.exclusivity.value), reverse=True)
+    qualifying.sort(key=lambda r: (r.blended, r.event.exclusivity.value), reverse=True)
 
     # Review flags: uncertain fields, plus close calls among the top three contenders
     for item in qualifying:
@@ -603,12 +632,12 @@ def _optimize_single_iso_week(
     contenders = qualifying[:3]
     for i, a in enumerate(contenders):
         for b in contenders[i + 1:]:
-            if abs(a.score - b.score) >= CLOSE_CALL_POINTS:
+            if abs(a.blended - b.blended) >= CLOSE_CALL_POINTS:
                 continue
             if not a.event.confirmed:
-                a.review.append(f"Close call: within {CLOSE_CALL_POINTS} pts of '{b.event.name}' ({b.score} vs {a.score}).")
+                a.review.append(f"Close call: within {CLOSE_CALL_POINTS} pts of '{b.event.name}' ({b.blended} vs {a.blended}).")
             if not b.event.confirmed:
-                b.review.append(f"Close call: within {CLOSE_CALL_POINTS} pts of '{a.event.name}' ({a.score} vs {b.score}).")
+                b.review.append(f"Close call: within {CLOSE_CALL_POINTS} pts of '{a.event.name}' ({a.blended} vs {b.blended}).")
 
     # Step 1: same date and time slot collisions
     slot_winners: dict[tuple[str, TimeSlot], EventEvaluation] = {}
@@ -620,7 +649,7 @@ def _optimize_single_iso_week(
             item.status = "EVICTED_COLLISION"
             item.reasons.append(
                 f"Lost {item.event.iso_date} ({item.event.time_slot}) collision to "
-                f"'{winner.event.name}' ({winner.score}/100)."
+                f"'{winner.event.name}' ({winner.blended}/100)."
             )
             evicted.append(item)
         else:
@@ -634,8 +663,8 @@ def _optimize_single_iso_week(
         if len(locked) >= max_events:
             item.status = "EVICTED_WEEKLY_CAP"
             item.reasons.append(
-                f"Weekly cap ({max_events} events) reached; scored {item.score}/100 "
-                f"vs. cutoff {locked[-1].score}/100."
+                f"Weekly cap ({max_events} events) reached; scored {item.blended}/100 "
+                f"vs. cutoff {locked[-1].blended}/100."
             )
             evicted.append(item)
             continue
@@ -668,8 +697,10 @@ def optimize_schedule(
     max_events_per_week: int = 2,
     allow_back_to_back_evenings: bool = False,
     history: AttendanceHistory | None = None,
+    logistics: dict[str, EventLogistics] | None = None,
 ) -> list[WeeklyPlan]:
-    """Groups candidates by ISO week (Mon-Sun) and applies a separate cap to each week."""
+    """Groups candidates by ISO week (Mon-Sun) and applies a separate cap to each week.
+    logistics maps an event name to its EventLogistics; events without one use the defaults."""
     by_week: dict[tuple[int, int], list[EventCandidate]] = {}
     for ev in events:
         by_week.setdefault(ev.iso_week_key, []).append(ev)
@@ -683,6 +714,7 @@ def optimize_schedule(
                 max_events=max_events_per_week,
                 allow_back_to_back_evenings=allow_back_to_back_evenings,
                 history=history,
+                logistics=logistics,
             )
         )
     return plans
@@ -972,6 +1004,9 @@ def decide(evaluation: EventEvaluation, logistics: EventLogistics) -> Decision:
     )
 
 
+DEMO_LOGISTICS: dict[str, EventLogistics] = {}  # filled in main() from _demo_logistics()
+
+
 def _demo_decisions() -> list[tuple[EventCandidate, EventLogistics]]:
     candidates = [
         candidate_from_text(
@@ -1045,11 +1080,11 @@ def _print_plans(plans: list[WeeklyPlan]) -> None:
     for p in plans:
         print(f"=== {p.week_label} LOCKED ({len(p.locked)}) ===")
         for item in p.locked:
-            print(f"  [LOCKED] {item.score}/100 ({p_good(item.score):.0%} likely good) | {item.event.iso_date} | {item.event.name}")
+            print(f"  [LOCKED] {item.blended}/100 {item.verdict} ({p_good(item.blended):.0%} likely good) | {item.event.iso_date} | {item.event.name}")
             for r in item.review:
                 print(f"       ! REVIEW: {r}")
         for item in p.evicted:
-            print(f"  [EVICTED] {item.score}/100 | {item.event.name} -> {item.reasons[-1]}")
+            print(f"  [EVICTED] {item.blended}/100 {item.verdict} | {item.event.name} -> {item.reasons[-1]}")
 
 
 def main() -> None:
@@ -1068,9 +1103,10 @@ def main() -> None:
         history.records = _demo_seed_records()
 
     candidates = _demo_candidates()
+    DEMO_LOGISTICS.update({l.name: l for l in _demo_logistics()})
 
     print("=== PLAN (before logging) ===")
-    plans = optimize_schedule(candidates, max_events_per_week=2, history=history)
+    plans = optimize_schedule(candidates, max_events_per_week=2, history=history, logistics=DEMO_LOGISTICS)
     _print_plans(plans)
 
     # Log the week-50 locks as attended (unrated), then re-run.
@@ -1078,13 +1114,13 @@ def main() -> None:
     added = history.log_from_plan(plans[0])
     print(f"\nLogged {added} event(s) as unrated.")
     print("=== PLAN (after logging, self-exclusion check) ===")
-    _print_plans(optimize_schedule(candidates, max_events_per_week=2, history=history))
+    _print_plans(optimize_schedule(candidates, max_events_per_week=2, history=history, logistics=DEMO_LOGISTICS))
 
     # Rate the event that was actually logged after going, then the org's learned ROI shifts.
     rated = history.update_rating("US-Sweden Dual-Use & Deep Tech Forum", 5, iso_date="2026-12-09")
     print(f"\nRated US-Sweden event: {rated}")
 
-    duel = compare_two(candidates[0], candidates[1], history=history)
+    duel = compare_two(candidates[0], candidates[1], history=history, logistics=DEMO_LOGISTICS)
     print("\n=== HEAD-TO-HEAD ===")
     print(" ", duel["verdict"])
     for r in duel["winner"].reasons:
