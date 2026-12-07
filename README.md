@@ -112,7 +112,8 @@ You only need the agent box. The single-event form is tucked under "Add one even
 - **Paste as many as you like:** even in the by-hand box, several invites go to the team, so nothing is merged.
 - **Paste as many as you like:** invites can be separated by `---`, or just pasted one after another. Each invite starts at its own date header.
 - **Compare runs itself:** once two events are queued, the head-to-head result appears on the Compare tab without a click.
-- **Check-ins on both tabs:** the "Did you go?" prompts also show on the Attendance tab.
+- **Attendance tab:** shows what is coming up with each event's verdict, and the "Did you go?" check-ins once a date has passed.
+- **Compare cards:** show the same decision score and verdict as the agent, with the value and logistics breakdown.
 - **Always current:** the Compare dropdowns, the level bar and the weekly schedule refresh on every change. Nothing needs a tab click.
 
 ### Game layer (browser app)

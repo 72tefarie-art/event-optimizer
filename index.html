@@ -176,7 +176,7 @@
   <header>
     <div>
       <h1>@Tsegereda — Event Optimizer · Week Quest</h1>
-      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3 · build 2026-12-07 (6 fixes)</div>
+      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3 · build 2026-12-07 (7 fixes)</div>
     </div>
     <div style="display:flex;gap:0.4rem;">
       <button class="btn-ghost btn-sm" onclick="exportBackup()">Export JSON</button>
@@ -1207,7 +1207,26 @@ function renderAttendPrompts() {
   const today = todayLocalIso();
   const due = queue.filter(e => e.isoDate < today && !isLogged(e));
   const unrated = historyLog.filter(h => (h.rating === null || h.rating === undefined || h.rating === '') && h.isoDate < today).slice(0, 5);
-  if (!due.length && !unrated.length) { el.innerHTML = ''; if (el2) el2.innerHTML = ''; return; }
+  if (!due.length && !unrated.length) {
+    el.innerHTML = '';
+    const upcoming = queue.filter(e => e.isoDate >= today && !isLogged(e));
+    if (el2) {
+      if (!upcoming.length) { el2.innerHTML = ''; return; }
+      const rowsNow = buildRows();
+      const verdictOf = id => (rowsNow.find(r => r.ev.id === id) || {}).final || 'planned';
+      el2.innerHTML = `
+        <div class="card" style="border-left:6px solid var(--plum);">
+          <h2 style="margin-top:0;">Coming up</h2>
+          ${upcoming.map(e => `
+            <div class="row-item">
+              <div><strong>${esc(e.name)}</strong> <span class="tag">${esc(e.orgName)}</span> <span style="color:var(--ink-soft)">${e.isoDate}</span></div>
+              <span class="badge">${esc(verdictOf(e.id))}</span>
+            </div>`).join('')}
+          <div class="sub">After each date passes, you'll get a one-tap "Did you go?" check-in here.</div>
+        </div>`;
+    }
+    return;
+  }
   const html = `
     <div class="card" style="border-left:6px solid var(--gold);">
       <h2 style="margin-top:0;">Quest check-in</h2>
@@ -1415,13 +1434,13 @@ function runCompare() {
 
   const resA = scoreSingleEvent(evA);
   const resB = scoreSingleEvent(evB);
+  const dA = decideEvent(resA, evA), dB = decideEvent(resB, evB);
   let verdict = '';
   if (resA.status === 'REJECTED' && resB.status !== 'REJECTED') verdict = `PICK "${evB.name}" — "${evA.name}" failed gates (${resA.band}).`;
   else if (resB.status === 'REJECTED' && resA.status !== 'REJECTED') verdict = `PICK "${evA.name}" — "${evB.name}" failed gates (${resB.band}).`;
   else if (resA.status === 'REJECTED' && resB.status === 'REJECTED') verdict = `SKIP BOTH — Neither cleared 55 pts (${resA.band} vs. ${resB.band}).`;
   else {
     // Rank on the same blended decision the agent uses, and put a bookable event ahead of a full one.
-    const dA = decideEvent(resA, evA), dB = decideEvent(resB, evB);
     const can = d => d.verdict !== 'CANNOT REGISTER';
     const ranked = [{ res: resA, d: dA }, { res: resB, d: dB }].sort((a, b) =>
       (can(b.d) - can(a.d)) || (b.d.blended - a.d.blended) || (b.res.ev.exclusivity - a.res.ev.exclusivity));
@@ -1433,8 +1452,8 @@ function runCompare() {
     <div class="duel-box">
       <div style="font-weight:700;color:var(--purple);margin-bottom:0.75rem;">${esc(verdict)}</div>
       <div class="grid">
-        <div class="card"><strong>${esc(resA.ev.name)} (${resA.score}/100)</strong><ul class="reasons">${resA.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
-        <div class="card"><strong>${esc(resB.ev.name)} (${resB.score}/100)</strong><ul class="reasons">${resB.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
+        <div class="card"><strong>${esc(resA.ev.name)}</strong><div class="sub">${dA.blended}/100 · ${esc(dA.verdict)} (value ${resA.score}, logistics ${dA.rub.total})</div><ul class="reasons">${resA.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
+        <div class="card"><strong>${esc(resB.ev.name)}</strong><div class="sub">${dB.blended}/100 · ${esc(dB.verdict)} (value ${resB.score}, logistics ${dB.rub.total})</div><ul class="reasons">${resB.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>
       </div>
     </div>`;
 }
