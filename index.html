@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>@Tsegereda — Event Optimizer v6.2</title>
+  <title>@Tsegereda — Event Optimizer v6.3</title>
   <style>
     :root {
       --bg: #0d1117; --card: #161b22; --card-alt: #010409; --border: #30363d;
@@ -52,13 +52,14 @@
     .stars button { background: #21262d; color: var(--muted); padding: 0.2rem 0.45rem; margin-left: 2px; font-size: 0.78rem; }
     .stars button.on { background: var(--yellow); color: #0d1117; }
     .toast { position: fixed; bottom: 1rem; right: 1rem; background: var(--green); color: #0d1117; padding: 0.6rem 1rem; border-radius: 6px; font-weight: 600; font-size: 0.85rem; display: none; z-index: 99; }
+    .toast.err { background: var(--red); color: #fff; }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>@Tsegereda — Event Optimizer v6.2</h1>
-      <div class="sub">ISO Multi-Week Grouping • Org Saturation • Topic Fatigue • 1–5 ROI Learning</div>
+      <h1>@Tsegereda — Event Optimizer v6.3</h1>
+      <div class="sub">ISO Multi-Week Grouping • Org Saturation • Topic Fatigue • 12-Mo ROI Learning</div>
     </div>
     <div style="display:flex;gap:0.4rem;">
       <button class="btn-ghost btn-sm" onclick="exportBackup()">Export JSON</button>
@@ -169,11 +170,12 @@
           <input type="text" id="hTopic" placeholder="e.g. ai-agents" />
         </div>
         <div>
-          <span class="field-label">Actual ROI Rating (1–5)</span>
+          <span class="field-label">Actual ROI Rating (Optional)</span>
           <select id="hRating">
+            <option value="">Unrated (Tracks attendance only — 0 pts)</option>
             <option value="5">5 — Elite Room / Deal Flow (+10 avg bonus)</option>
             <option value="4">4 — Strong Signal (+5 avg bonus)</option>
-            <option value="3" selected>3 — Neutral / Standard (0 pts)</option>
+            <option value="3">3 — Neutral / Standard (0 pts)</option>
             <option value="2">2 — Low Signal (-5 avg penalty)</option>
             <option value="1">1 — Noise / Waste of Night (-10 avg penalty)</option>
           </select>
@@ -183,12 +185,12 @@
     </div>
 
     <div class="panel">
-      <div style="font-weight:600;margin-bottom:0.6rem;">Org Saturation & Learned ROI Summary</div>
+      <div style="font-weight:600;margin-bottom:0.6rem;">Org Saturation & Learned ROI Summary (Last 12 Months)</div>
       <div id="orgSummary"></div>
     </div>
 
     <div class="panel">
-      <div style="font-weight:600;margin-bottom:0.6rem;">Attendance Log (Click 1–5 to Update Post-Event ROI)</div>
+      <div style="font-weight:600;margin-bottom:0.6rem;">Attendance Log (Tap 1–5★ After Attending to Train ROI)</div>
       <div id="historyList"></div>
     </div>
   </div>
@@ -205,15 +207,25 @@ const blurbVariantIndex = {};
 
 const MONTHS = { jan:1, january:1, feb:2, february:2, mar:3, march:3, apr:4, april:4, may:5, jun:6, june:6, jul:7, july:7, aug:8, august:8, sep:9, sept:9, september:9, oct:10, october:10, nov:11, november:11, dec:12, december:12 };
 
-function toast(msg) {
+function toast(msg, isErr = false) {
   const el = document.getElementById('toast');
   el.textContent = msg;
+  el.classList.toggle('err', isErr);
   el.style.display = 'block';
-  setTimeout(() => { el.style.display = 'none'; }, 2400);
+  setTimeout(() => { el.style.display = 'none'; }, 2600);
 }
 
 function esc(str) {
   return String(str || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+// Canonical key: strips spaces & punctuation so "National IQ" === "NationalIQ"
+function normKey(str) {
+  return String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function isSameEventRecord(rec, eventName, isoDate) {
+  return normKey(rec.eventName) === normKey(eventName) && rec.isoDate === isoDate;
 }
 
 function switchTab(name, btn) {
@@ -240,7 +252,7 @@ function buildLumaBlurb(ev, variant = 0) {
   if (isDefense) {
     domainAngle = `building applied AI systems and scouting dual-use / deep-tech founders in DC around ${focus}`;
   } else if (isVenture) {
-    domainAngle = `backing and profiling early-stage AI builders in DC with a focus on ${focus}`;
+    domainAngle = `referring and profiling early-stage AI builders in DC with a focus on ${focus}`;
   } else if (isAgents) {
     domainAngle = `building agentic AI workflows and scouting technical founders working on ${focus}`;
   }
@@ -309,14 +321,16 @@ function parseLumaText(raw) {
   let isoDate = document.getElementById('dateOverride').value;
   if (!isoDate) {
     const now = new Date();
+    const currentMonth1Based = now.getMonth() + 1;
     let year = now.getFullYear();
-    let month = now.getMonth() + 1;
+    let month = currentMonth1Based;
     let day = now.getDate();
     const dateMatch = raw.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:,?\s+(20\d{2}))?\b/i);
     if (dateMatch) {
       month = MONTHS[dateMatch[1].toLowerCase()] || month;
       day = parseInt(dateMatch[2], 10);
-      year = dateMatch[3] ? parseInt(dateMatch[3], 10) : (month < now.getMonth() ? year + 1 : year);
+      // Roll into next year only if no explicit year is given and parsed month is >2 months behind current month
+      year = dateMatch[3] ? parseInt(dateMatch[3], 10) : (month < currentMonth1Based - 2 ? year + 1 : year);
     }
     isoDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   }
@@ -383,38 +397,52 @@ function parseLumaText(raw) {
 }
 
 // --- Attendance History & Learning Helpers ---
-function getRecentOrgCount(orgName, refIsoDate, windowDays = 90) {
-  const target = orgName.trim().toLowerCase();
+function getRecentOrgCount(ev, windowDays = 90) {
+  const target = normKey(ev.orgName);
+  if (!target) return 0;
   return historyLog.filter(r => {
-    if (r.orgName.trim().toLowerCase() !== target) return false;
-    const diff = daysBetween(refIsoDate, r.isoDate);
+    if (normKey(r.orgName) !== target) return false;
+    if (isSameEventRecord(r, ev.name, ev.isoDate)) return false; // Exclude self
+    const diff = daysBetween(ev.isoDate, r.isoDate);
     return diff >= 0 && diff <= windowDays;
   }).length;
 }
 
-function getRecentTopicCount(topicTag, refIsoDate, windowDays = 30) {
-  const tag = topicTag.trim().toLowerCase();
+function getRecentTopicCount(ev, windowDays = 30) {
+  const tag = normKey(ev.topicTag);
   if (!tag) return 0;
   return historyLog.filter(r => {
-    if ((r.topicTag || '').trim().toLowerCase() !== tag) return false;
-    const diff = daysBetween(refIsoDate, r.isoDate);
+    if (normKey(r.topicTag) !== tag) return false;
+    if (isSameEventRecord(r, ev.name, ev.isoDate)) return false; // Exclude self
+    const diff = daysBetween(ev.isoDate, r.isoDate);
     return diff >= 0 && diff <= windowDays;
   }).length;
 }
 
-function getLearnedOrgDelta(orgName) {
-  const target = orgName.trim().toLowerCase();
-  const ratings = historyLog.filter(r => r.orgName.trim().toLowerCase() === target).map(r => Number(r.rating));
+function getLearnedOrgDelta(orgName, refIsoDate) {
+  const target = normKey(orgName);
+  if (!target) return { delta: 0, note: null };
+  // Only count explicitly rated events (1..5) from the trailing 12 months (365 days)
+  const ratings = historyLog
+    .filter(r => {
+      if (normKey(r.orgName) !== target) return false;
+      if (r.rating === null || r.rating === undefined || r.rating === '') return false;
+      const ageDays = daysBetween(refIsoDate, r.isoDate);
+      return ageDays >= 0 && ageDays <= 365;
+    })
+    .map(r => Number(r.rating))
+    .filter(n => n >= 1 && n <= 5);
+
   if (!ratings.length) return { delta: 0, note: null };
   const avg = ratings.reduce((a, b) => a + b, 0) / ratings.length;
-  if (avg >= 4.5) return { delta: 10, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} past): +10 pts` };
-  if (avg >= 3.8) return { delta: 5, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} past): +5 pts` };
-  if (avg <= 2.2) return { delta: -10, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} past): -10 pts` };
-  if (avg <= 2.7) return { delta: -5, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} past): -5 pts` };
+  if (avg >= 4.5) return { delta: 10, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} rated in 12mo): +10 pts` };
+  if (avg >= 3.8) return { delta: 5, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} rated in 12mo): +5 pts` };
+  if (avg <= 2.2) return { delta: -10, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} rated in 12mo): -10 pts` };
+  if (avg <= 2.7) return { delta: -5, note: `Learned Org ROI (${avg.toFixed(1)}/5 across ${ratings.length} rated in 12mo): -5 pts` };
   return { delta: 0, note: null };
 }
 
-// --- v6.2 Single Event Scorer ---
+// --- v6.3 Single Event Scorer ---
 function scoreSingleEvent(ev) {
   const reasons = [];
   const isQ4 = [10, 11, 12].includes(ev.month);
@@ -425,7 +453,7 @@ function scoreSingleEvent(ev) {
     return { ev, status: 'REJECTED', score: 0, band: 'DEFERRED — Q4 Happy Hour Rule', reasons: ['Oct–Dec routine happy hour: defer to the org’s End-of-Year Finale.'] };
   }
 
-  const recentOrgVisits = getRecentOrgCount(ev.orgName, ev.isoDate, 90);
+  const recentOrgVisits = getRecentOrgCount(ev, 90);
   const effectivelyFamiliar = ev.isFamiliarOrg || recentOrgVisits > 0;
   if (effectivelyFamiliar && !ev.isDifferent) {
     return { ev, status: 'REJECTED', score: 0, band: 'SKIPPED — Redundant Wrapper Event', reasons: [`Already attended ${ev.orgName} (${recentOrgVisits}x in 90d) and format is nothing new.`] };
@@ -443,18 +471,18 @@ function scoreSingleEvent(ev) {
     reasons.push(`Org Saturation Warning: attended ${ev.orgName} ${recentOrgVisits}x in last 90d (max 2): -20 pts`);
   } else if (recentOrgVisits === 0) {
     score += 5;
-    reasons.push(`Fresh Org Discovery (0 visits to ${ev.orgName} in 90d): +5 pts`);
+    reasons.push(`Fresh Org Discovery (0 prior visits to ${ev.orgName} in 90d): +5 pts`);
   }
 
   if (ev.topicTag) {
-    const topicHits = getRecentTopicCount(ev.topicTag, ev.isoDate, 30);
+    const topicHits = getRecentTopicCount(ev, 30);
     if (topicHits >= 2 && isNotTier1) {
       score -= 10;
       reasons.push(`Topic Fatigue ('${ev.topicTag}' attended ${topicHits}x in last 30d): -10 pts`);
     }
   }
 
-  const learned = getLearnedOrgDelta(ev.orgName);
+  const learned = getLearnedOrgDelta(ev.orgName, ev.isoDate);
   if (learned.delta !== 0) {
     score += learned.delta;
     reasons.push(learned.note);
@@ -524,7 +552,7 @@ function optimizeSingleWeek(weekLabel, weekEvents) {
 }
 
 function runSchedule() {
-  if (!queue.length) { toast('Add at least one event first'); return; }
+  if (!queue.length) { toast('Add at least one event first', true); return; }
   const byWeek = {};
   queue.forEach(ev => {
     const wk = getISOWeekKey(ev.isoDate);
@@ -532,7 +560,9 @@ function runSchedule() {
   });
 
   lastPlans = Object.keys(byWeek).sort().map(wk => optimizeSingleWeek(wk, byWeek[wk]));
-  const renderCard = (x, cls, isLocked) => `
+  const renderCard = (x, cls, isLocked) => {
+    const alreadyLogged = historyLog.some(r => isSameEventRecord(r, x.ev.name, x.ev.isoDate));
+    return `
     <div class="card ${cls}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
         <div>
@@ -545,7 +575,7 @@ function runSchedule() {
         ${isLocked ? `
           <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
             <button class="btn-primary btn-sm" onclick="generateAndCopyBlurb('${x.ev.id}', false)">Generate Luma RSVP Blurb</button>
-            <button class="btn-ghost btn-sm" onclick="logEventFromQueue('${x.ev.id}')">+ Mark Attended</button>
+            <button class="btn-ghost btn-sm" onclick="logEventFromQueue('${x.ev.id}')">${alreadyLogged ? '✓ Attended' : '+ Mark Attended'}</button>
           </div>` : ''}
       </div>
       <ul class="reasons">${x.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
@@ -558,6 +588,7 @@ function runSchedule() {
           </div>
         </div>` : ''}
     </div>`;
+  };
 
   document.getElementById('results').innerHTML = lastPlans.map(p => `
     <div class="week-banner">ISO Week ${p.weekLabel} — ${p.locked.length}/2 Slots Locked</div>
@@ -575,7 +606,7 @@ function saveQueue() {
 
 function addEvent() {
   const raw = document.getElementById('rawInput').value.trim();
-  if (!raw) { toast('Paste event text first'); return; }
+  if (!raw) { toast('Paste event text first', true); return; }
   queue.push(parseLumaText(raw));
   saveQueue();
   document.getElementById('rawInput').value = '';
@@ -636,7 +667,7 @@ function runCompare() {
   const idB = document.getElementById('cmpB').value;
   const evA = queue.find(e => e.id === idA);
   const evB = queue.find(e => e.id === idB);
-  if (!evA || !evB || idA === idB) { toast('Select two distinct queued events'); return; }
+  if (!evA || !evB || idA === idB) { toast('Select two distinct queued events', true); return; }
 
   const resA = scoreSingleEvent(evA);
   const resB = scoreSingleEvent(evB);
@@ -668,30 +699,40 @@ function saveHistory() {
 function logEventFromQueue(id) {
   const ev = queue.find(e => e.id === id);
   if (!ev) return;
+  if (historyLog.some(r => isSameEventRecord(r, ev.name, ev.isoDate))) {
+    toast(`"${ev.name}" is already in your attendance log`, true);
+    return;
+  }
   historyLog.unshift({
     id: String(Date.now()),
     eventName: ev.name,
     orgName: ev.orgName,
     isoDate: ev.isoDate,
     topicTag: ev.topicTag || '',
-    rating: 4
+    rating: null // Unrated until explicitly scored 1-5★
   });
   saveHistory();
-  toast(`Logged "${ev.name}" — rate 1–5 in Past Attendance tab`);
+  if (lastPlans.length) runSchedule();
+  toast(`Logged "${ev.name}" (Unrated) — tap 1–5★ in Past Attendance after going`);
 }
 
 function addManualHistory() {
   const eventName = document.getElementById('hName').value.trim();
   const orgName = document.getElementById('hOrg').value.trim();
   const isoDate = document.getElementById('hDate').value;
-  if (!eventName || !orgName || !isoDate) { toast('Enter event name, org, and date'); return; }
+  if (!eventName || !orgName || !isoDate) { toast('Enter event name, org, and date', true); return; }
+  if (historyLog.some(r => isSameEventRecord(r, eventName, isoDate))) {
+    toast('That event + date is already in your attendance log', true);
+    return;
+  }
+  const rawRating = document.getElementById('hRating').value;
   historyLog.unshift({
     id: String(Date.now()),
     eventName,
     orgName,
     isoDate,
     topicTag: document.getElementById('hTopic').value.trim().toLowerCase(),
-    rating: Number(document.getElementById('hRating').value)
+    rating: rawRating === '' ? null : Number(rawRating)
   });
   saveHistory();
   renderHistory();
@@ -701,7 +742,12 @@ function addManualHistory() {
 
 function setRating(id, val) {
   const item = historyLog.find(h => h.id === id);
-  if (item) { item.rating = val; saveHistory(); renderHistory(); }
+  if (item) {
+    // Clicking the active star toggles back to unrated (null)
+    item.rating = Number(item.rating) === val ? null : val;
+    saveHistory();
+    renderHistory();
+  }
 }
 
 function deleteHistory(id) {
@@ -712,39 +758,52 @@ function deleteHistory(id) {
 
 function renderHistory() {
   document.getElementById('histCount').textContent = historyLog.length;
+  const todayIso = new Date().toISOString().slice(0, 10);
   const stats = {};
   historyLog.forEach(h => {
-    (stats[h.orgName] = stats[h.orgName] || []).push(Number(h.rating));
+    const key = normKey(h.orgName) || h.orgName;
+    if (!stats[key]) stats[key] = { displayName: h.orgName, visits: 0, recentRatings: [] };
+    stats[key].visits += 1;
+    const isRated = h.rating !== null && h.rating !== undefined && h.rating !== '';
+    const ageDays = daysBetween(todayIso, h.isoDate);
+    if (isRated && ageDays >= 0 && ageDays <= 365) {
+      stats[key].recentRatings.push(Number(h.rating));
+    }
   });
+
   document.getElementById('orgSummary').innerHTML = Object.keys(stats).length
-    ? Object.entries(stats).sort((a, b) => b[1].length - a[1].length).map(([org, vals]) => {
-        const avg = (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2);
-        return `<div class="row-item"><strong>${esc(org)}</strong><span>${vals.length} attended • Avg ROI: <strong>${avg}/5</strong></span></div>`;
+    ? Object.values(stats).sort((a, b) => b.visits - a.visits).map(s => {
+        const avgTxt = s.recentRatings.length
+          ? `${(s.recentRatings.reduce((a, b) => a + b, 0) / s.recentRatings.length).toFixed(2)}/5 (${s.recentRatings.length} rated)`
+          : 'Unrated';
+        return `<div class="row-item"><strong>${esc(s.displayName)}</strong><span>${s.visits} attended • 12-Mo ROI: <strong>${avgTxt}</strong></span></div>`;
       }).join('')
     : '<div class="sub">No attendance records yet.</div>';
 
   document.getElementById('historyList').innerHTML = historyLog.length
-    ? historyLog.map(h => `
+    ? historyLog.map(h => {
+        const hasRating = h.rating !== null && h.rating !== undefined && h.rating !== '';
+        return `
         <div class="row-item">
           <div>
             <strong>${esc(h.eventName)}</strong> <span class="tag">${esc(h.orgName)}</span>
             ${h.topicTag ? `<span class="tag">#${esc(h.topicTag)}</span>` : ''}
-            <span style="color:var(--muted)"> • ${h.isoDate}</span>
+            <span style="color:var(--muted)"> • ${h.isoDate}${hasRating ? '' : ' • <em>Unrated</em>'}</span>
           </div>
           <div class="stars">
-            ${[1,2,3,4,5].map(n => `<button class="${Number(h.rating) === n ? 'on' : ''}" onclick="setRating('${h.id}', ${n})">${n}★</button>`).join('')}
+            ${[1,2,3,4,5].map(n => `<button class="${hasRating && Number(h.rating) === n ? 'on' : ''}" onclick="setRating('${h.id}', ${n})">${n}★</button>`).join('')}
             <button class="btn-ghost btn-sm" style="margin-left:6px;" onclick="deleteHistory('${h.id}')">✕</button>
           </div>
-        </div>
-      `).join('')
+        </div>`;
+      }).join('')
     : '<div class="sub">Mark a locked event as attended or add one above.</div>';
 }
 
 function exportBackup() {
-  const blob = new Blob([JSON.stringify({ queue, historyLog }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ version: '6.3', queue, historyLog }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'tsegereda_event_optimizer_v6_2_backup.json';
+  a.download = 'tsegereda_event_optimizer_v6_3_backup.json';
   a.click();
 }
 
@@ -753,17 +812,30 @@ function importBackup() {
   inp.type = 'file';
   inp.accept = '.json';
   inp.onchange = e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
     const reader = new FileReader();
     reader.onload = ev => {
-      const data = JSON.parse(ev.target.result);
-      if (Array.isArray(data.queue)) queue = data.queue;
-      if (Array.isArray(data.historyLog)) historyLog = data.historyLog;
-      saveQueue();
-      saveHistory();
-      renderHistory();
-      toast('Backup restored');
+      try {
+        const data = JSON.parse(ev.target.result);
+        if (!data || typeof data !== 'object' || (!Array.isArray(data.queue) && !Array.isArray(data.historyLog))) {
+          throw new Error('Missing queue or historyLog arrays');
+        }
+        if (Array.isArray(data.queue)) {
+          queue = data.queue.filter(item => item && typeof item.name === 'string' && typeof item.isoDate === 'string');
+        }
+        if (Array.isArray(data.historyLog)) {
+          historyLog = data.historyLog.filter(item => item && typeof item.eventName === 'string' && typeof item.isoDate === 'string');
+        }
+        saveQueue();
+        saveHistory();
+        renderHistory();
+        toast('Backup validated & restored');
+      } catch (err) {
+        toast('Invalid backup JSON file — restore aborted', true);
+      }
     };
-    reader.readAsText(e.target.files[0]);
+    reader.readAsText(file);
   };
   inp.click();
 }
