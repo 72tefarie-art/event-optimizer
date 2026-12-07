@@ -176,7 +176,7 @@
   <header>
     <div>
       <h1>@Tsegereda — Event Optimizer · Week Quest</h1>
-      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3 · build 2026-12-07 (8 fixes)</div>
+      <div class="sub">Level up your week · Player: you · Team: 7 agents · Engine v6.3 · build 2026-12-07 (9 fixes)</div>
     </div>
     <div style="display:flex;gap:0.4rem;">
       <button class="btn-ghost btn-sm" onclick="exportBackup()">Export JSON</button>
@@ -577,7 +577,8 @@ function parseLumaText(raw) {
       orgName = host.name;
       conf.org = host.conf;
     } else {
-      orgName = name.split(':')[0].trim().slice(0, 32) || 'Unknown Org';
+      // No host in the text: say so, rather than repeating the event title as the host.
+      orgName = 'Unknown host';
       conf.org = 0.5;
     }
   }
