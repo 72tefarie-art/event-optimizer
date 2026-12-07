@@ -50,6 +50,18 @@ A separate 0–100 check for the practical side of an invite. It does not change
 
 `rubric_score(EventLogistics(...))` returns the total, a band, and the points from each criterion. The browser app doesn't have this rubric yet.
 
+### Go / no-go decision (Python engine)
+
+`decide(evaluation, logistics)` combines the value score (60%) and the logistics score (40%) into one 0–100 number, then gives a verdict:
+
+| Score | Verdict | Meaning |
+|---|---|---|
+| 75–100 | GO | Worth going |
+| 50–74 | MAYBE | Worth considering if your calendar allows |
+| 0–49 | SKIP | Not worth your time |
+
+Two gates override the number. A full event is **CANNOT REGISTER**, because only the waitlist is open. An event the value rules reject (for example, a hard conflict or the energy check) is **SKIP**.
+
 ## Checking its own guesses
 
 The parser reads phrases from the invite text and makes an estimate for each field. Exact matches count as fully certain, loose matches are less certain, and missing fields fall back to a default. Any field below 0.7 confidence is flagged. So is any event that scores within 5 points of another top-three choice. Flagged events appear in the review panel, so you can check them before deciding.

@@ -907,6 +907,84 @@ def _demo_logistics() -> list[EventLogistics]:
     ]
 
 
+# ---------------------------------------------------------------------------
+# Go / no-go decision (0-100). Blends the value score and the logistics rubric:
+#   75-100  GO      worth going
+#   50-74   MAYBE   worth considering; go if your calendar allows
+#   0-49    SKIP    not worth your time
+# Gates override the blend: an event rejected by the value rules is SKIP, and a
+# full event is CANNOT REGISTER (you can only join the waitlist).
+# ---------------------------------------------------------------------------
+
+DECISION_WEIGHT_VALUE = 0.6
+DECISION_WEIGHT_LOGISTICS = 0.4
+GO_AT = 75
+MAYBE_AT = 50
+assert abs(DECISION_WEIGHT_VALUE + DECISION_WEIGHT_LOGISTICS - 1.0) < 1e-9
+
+
+@dataclass
+class Decision:
+    name: str
+    score: float
+    verdict: str                       # GO, MAYBE, SKIP, or CANNOT REGISTER
+    value_score: int
+    logistics_score: float
+    reasons: list[str] = field(default_factory=list)
+
+
+def decide(evaluation: EventEvaluation, logistics: EventLogistics) -> Decision:
+    """Combines the value evaluation and the logistics rubric into one go / no-go decision."""
+    rubric = rubric_score(logistics)
+    blended = round(
+        DECISION_WEIGHT_VALUE * evaluation.score + DECISION_WEIGHT_LOGISTICS * rubric.total, 1
+    )
+    reasons = [
+        f"Value score {evaluation.score}/100 (weight {DECISION_WEIGHT_VALUE:.0%})",
+        f"Logistics score {rubric.total}/100 (weight {DECISION_WEIGHT_LOGISTICS:.0%})",
+    ]
+
+    if logistics.seats == Seats.FULL_WAITLIST:
+        verdict = "CANNOT REGISTER"
+        reasons.append("Event is full. Only the waitlist is open.")
+    elif evaluation.status == "REJECTED":
+        verdict = "SKIP"
+        reasons.append(f"Rejected by the value rules: {evaluation.band}.")
+    elif blended >= GO_AT:
+        verdict = "GO"
+    elif blended >= MAYBE_AT:
+        verdict = "MAYBE"
+    else:
+        verdict = "SKIP"
+
+    return Decision(
+        name=evaluation.event.name, score=blended, verdict=verdict,
+        value_score=evaluation.score, logistics_score=rubric.total, reasons=reasons,
+    )
+
+
+def _demo_decisions() -> list[tuple[EventCandidate, EventLogistics]]:
+    candidates = [
+        candidate_from_text(
+            "Presented by AI Build Club DC. Hands-on workshop. Event full, waitlist only.",
+            name="AI Agents from Scratch (Dec 9)", org_name="AI Build Club DC",
+            date_str="2026-12-09", start_hour_24=18, duration_hours=2.5, topic_tag="ai-agents",
+            tier_override=ExclusivityTier.TIER_3_APPROVAL_REQUIRED_CAP,
+            new_or_high_leverage_nodes=False, concrete_output_leverage=False,
+            format_and_timing_fit=False,
+        ),
+        candidate_from_text(
+            "You are invited by Amir Feizpour. Online workshop on Google Meet.",
+            name="Plan Your Next Move with AI (Dec 10)", org_name="Agentic Buildcamp",
+            date_str="2026-12-10", start_hour_24=12, duration_hours=1.5, topic_tag="career-planning",
+            tier_override=ExclusivityTier.TIER_1_HAND_PICKED_PRIVATE,
+            new_or_high_leverage_nodes=True, concrete_output_leverage=False,
+            format_and_timing_fit=True,
+        ),
+    ]
+    return list(zip(candidates, _demo_logistics()))
+
+
 def _demo_seed_records() -> list[PastAttendanceRecord]:
     return [
         PastAttendanceRecord(event_name="AI Build Club Oct Salon", org_name="AI Build Club",
@@ -1012,6 +1090,13 @@ def main() -> None:
     for item in _demo_logistics():
         r = rubric_score(item)
         print(f"  {r.total:>5}  {r.band:<36} {r.name}")
+
+    print("\n=== GO / NO-GO DECISION ===")
+    for event, logistics in _demo_decisions():
+        d = decide(score_single_event(event), logistics)
+        print(f"  {d.score:>5}  {d.verdict:<17} {d.name}")
+        for reason in d.reasons:
+            print(f"          - {reason}")
 
 
 if __name__ == "__main__":
