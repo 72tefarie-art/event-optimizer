@@ -1,0 +1,656 @@
+"""
+Event Optimizer v6.3 - Python engine, kept in parity with the browser app (index.html).
+
+Rules:
+- Org saturation and topic fatigue exclude the event being scored (same name and date),
+  so marking an event attended never penalizes it on a re-run.
+- Attendance is unrated (None) until explicitly rated 1-5. Unrated visits count toward
+  saturation but never toward learned ROI.
+- Learned ROI uses only rated events from the 365 days before the event date.
+- Org names are matched with norm_key(): "National IQ" == "NationalIQ".
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field, fields
+from datetime import date, datetime
+from enum import Enum
+from pathlib import Path
+from typing import Literal, Optional
+
+Season = Literal["spring", "summer", "fall", "winter"]
+TimeSlot = Literal["morning", "afternoon", "evening"]
+
+LOG_PATH = Path("attendance_log.json")
+DEMO_LOG_PATH = Path("attendance_log.demo.json")
+
+SATURATION_WINDOW_DAYS = 90
+TOPIC_WINDOW_DAYS = 30
+RATING_WINDOW_DAYS = 365
+MAX_ORG_VISITS_90D = 2
+MAX_TOPIC_VISITS_30D = 2
+
+
+class ExclusivityTier(Enum):
+    TIER_1_HAND_PICKED_PRIVATE = 40     # Direct host invite, unlisted, <40 seats
+    TIER_2_UNLISTED_MEMBER_DROP = 30    # Unlisted calendar/member link, <100 seats
+    TIER_3_APPROVAL_REQUIRED_CAP = 20   # Public listing, manual vetting, <150 seats
+    TIER_4_LARGE_CURATED_SUMMIT = 10    # Gated flagship summit, 150-600 seats
+    TIER_5_OPEN_PUBLIC = 0              # Instant RSVP, unvetted
+
+
+class MacroWindow(Enum):
+    REGULAR_WEEK = "Regular Cadence"
+    DC_DEEP_TECH_WEEK = "DC / DMV Deep Tech Week"
+    DC_STARTUP_TECH_WEEK = "DC Startup & Tech Week / DC Tech Week"
+    TECHSGIVING = "Techsgiving Week"
+    END_OF_YEAR_FINALE = "End-of-Year / Holiday Finale"
+
+
+def norm_key(value: str) -> str:
+    """Canonical key: lowercase, letters and digits only. 'National IQ' == 'NationalIQ'."""
+    return "".join(ch for ch in str(value or "").lower() if ch.isalnum())
+
+
+def parse_flexible_date(date_str: str) -> date:
+    """Parses YYYY-MM-DD, MM/DD/YYYY, MM-DD-YYYY, or 'Dec 9, 2026' style strings."""
+    cleaned = str(date_str).strip()
+    formats = (
+        "%Y-%m-%d",
+        "%m/%d/%Y",
+        "%m-%d-%Y",
+        "%b %d, %Y",
+        "%B %d, %Y",
+        "%b %d %Y",
+        "%B %d %Y",
+    )
+    for fmt in formats:
+        try:
+            return datetime.strptime(cleaned, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(
+        f"Unsupported date format '{date_str}'. Use YYYY-MM-DD (e.g., 2026-12-09) or 'Dec 9, 2026'."
+    )
+
+
+def _clean_rating(value) -> Optional[int]:
+    """None or '' means unrated. Anything else is clamped to 1-5."""
+    if value is None or value == "":
+        return None
+    return max(1, min(5, int(value)))
+
+
+@dataclass(frozen=True)
+class EventCandidate:
+    name: str
+    org_name: str                                 # Canonical host/org name e.g. "AI Build Club"
+    date_str: str                                 # Flexible date e.g. "2026-12-09" or "Dec 9, 2026"
+    day_index: int                                # 0=Mon ... 6=Sun
+    time_slot: TimeSlot                           # "morning", "afternoon", or "evening"
+    month: int                                    # 1-12
+    season: Season
+    start_hour_24: int
+    duration_hours: float
+    exclusivity: ExclusivityTier
+    macro_window: MacroWindow = MacroWindow.REGULAR_WEEK
+    topic_tag: str = ""                           # e.g. "ai-agents", "defense-tech"
+    # Format & Redundancy Flags
+    is_happy_hour: bool = False
+    org_has_year_end_event: bool = True
+    is_familiar_org: bool = False
+    is_different_from_usual: bool = True
+    # Stage 1: Hard Gates
+    has_hard_conflict: bool = False
+    over_budget: bool = False
+    # Stage 2: Independent Value Drivers
+    new_or_high_leverage_nodes: bool = False      # +20 pts
+    concrete_output_leverage: bool = False        # +20 pts
+    format_and_timing_fit: bool = False           # +20 pts
+    # Friction & Energy
+    commute_manageable: bool = True
+    excited_to_go: bool = True
+
+    @property
+    def parsed_date(self) -> date:
+        return parse_flexible_date(self.date_str)
+
+    @property
+    def iso_date(self) -> str:
+        return self.parsed_date.isoformat()
+
+    @property
+    def iso_week_key(self) -> tuple[int, int]:
+        iso = self.parsed_date.isocalendar()
+        return (iso.year, iso.week)
+
+
+@dataclass
+class PastAttendanceRecord:
+    event_name: str
+    org_name: str
+    date_str: str                                 # Normalized ISO date "YYYY-MM-DD"
+    exclusivity_tier: str = ""
+    topic_tag: str = ""
+    actual_value_rating: Optional[int] = None     # None = unrated; 1 (low signal) to 5 (elite)
+    notes: str = ""
+
+
+_RECORD_FIELDS = {f.name for f in fields(PastAttendanceRecord)}
+
+
+@dataclass
+class EventEvaluation:
+    event: EventCandidate
+    status: Literal[
+        "LOCKED",
+        "EVICTED_COLLISION",
+        "EVICTED_BACK_TO_BACK",
+        "EVICTED_WEEKLY_CAP",
+        "REJECTED",
+    ]
+    score: int
+    band: str
+    reasons: list[str] = field(default_factory=list)
+
+
+@dataclass
+class WeeklyPlan:
+    week_label: str
+    locked: list[EventEvaluation]
+    evicted: list[EventEvaluation]
+    rejected: list[EventEvaluation]
+
+
+@dataclass
+class AttendanceHistory:
+    records: list[PastAttendanceRecord] = field(default_factory=list)
+
+    # ---- persistence -------------------------------------------------------
+    @classmethod
+    def load(cls, path: str | Path = LOG_PATH) -> AttendanceHistory:
+        p = Path(path)
+        if not p.exists():
+            return cls()
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        records = []
+        for item in raw:
+            rec = PastAttendanceRecord(**{k: v for k, v in item.items() if k in _RECORD_FIELDS})
+            rec.date_str = parse_flexible_date(rec.date_str).isoformat()
+            rec.actual_value_rating = _clean_rating(rec.actual_value_rating)
+            records.append(rec)
+        return cls(records=records)
+
+    def save(self, path: str | Path = LOG_PATH) -> None:
+        Path(path).write_text(
+            json.dumps([asdict(r) for r in self.records], indent=2),
+            encoding="utf-8",
+        )
+
+    # ---- logging -----------------------------------------------------------
+    def _has_record(self, event_name: str, iso_date: str) -> bool:
+        key = norm_key(event_name)
+        return any(norm_key(r.event_name) == key and r.date_str == iso_date for r in self.records)
+
+    def log_attended(
+        self,
+        event: EventCandidate,
+        rating: Optional[int] = None,
+        notes: str = "",
+    ) -> bool:
+        """Logs one attended event. Returns False (and logs nothing) if it is already in the log."""
+        if self._has_record(event.name, event.iso_date):
+            return False
+        self.records.append(
+            PastAttendanceRecord(
+                event_name=event.name,
+                org_name=event.org_name,
+                date_str=event.iso_date,
+                exclusivity_tier=event.exclusivity.name,
+                topic_tag=event.topic_tag.strip().lower(),
+                actual_value_rating=_clean_rating(rating),
+                notes=notes,
+            )
+        )
+        return True
+
+    def log_from_plan(self, plan: WeeklyPlan, rating: Optional[int] = None,
+                      notes: str = "Auto-logged from WeeklyPlan") -> int:
+        """Logs every LOCKED event in a plan as attended. Returns how many were newly added."""
+        return sum(
+            1 for item in plan.locked
+            if self.log_attended(item.event, rating=rating, notes=notes)
+        )
+
+    def update_rating(self, event_name: str, new_rating: Optional[int],
+                      iso_date: Optional[str] = None, notes: str = "") -> bool:
+        """Sets the 1-5 rating (or None to clear it). Matches on normalized name, optionally date."""
+        key = norm_key(event_name)
+        for rec in reversed(self.records):
+            if norm_key(rec.event_name) == key and (iso_date is None or rec.date_str == iso_date):
+                rec.actual_value_rating = _clean_rating(new_rating)
+                if notes:
+                    rec.notes = notes
+                return True
+        return False
+
+    # ---- queries used by the scorer ----------------------------------------
+    def recent_org_count(self, org_name: str, event_name: str, ref_date_str: str,
+                         window_days: int = SATURATION_WINDOW_DAYS) -> int:
+        """Visits to this org in the trailing window, excluding the event being scored."""
+        target = norm_key(org_name)
+        ref = parse_flexible_date(ref_date_str)
+        count = 0
+        for r in self.records:
+            if norm_key(r.org_name) != target:
+                continue
+            if norm_key(r.event_name) == norm_key(event_name) and r.date_str == ref.isoformat():
+                continue
+            delta = (ref - parse_flexible_date(r.date_str)).days
+            if 0 <= delta <= window_days:
+                count += 1
+        return count
+
+    def recent_topic_count(self, topic_tag: str, event_name: str, ref_date_str: str,
+                           window_days: int = TOPIC_WINDOW_DAYS) -> int:
+        """Visits with this topic tag in the trailing window, excluding the event being scored."""
+        target = norm_key(topic_tag)
+        if not target:
+            return 0
+        ref = parse_flexible_date(ref_date_str)
+        count = 0
+        for r in self.records:
+            if norm_key(r.topic_tag) != target:
+                continue
+            if norm_key(r.event_name) == norm_key(event_name) and r.date_str == ref.isoformat():
+                continue
+            delta = (ref - parse_flexible_date(r.date_str)).days
+            if 0 <= delta <= window_days:
+                count += 1
+        return count
+
+    def learned_org_adjustment(self, org_name: str, ref_date_str: str) -> tuple[int, Optional[str]]:
+        """
+        Learns from rated events only, within RATING_WINDOW_DAYS before the event date:
+        - Avg >= 4.5 -> +10 pts     - Avg >= 3.8 -> +5 pts
+        - Avg <= 2.2 -> -10 pts     - Avg <= 2.7 -> -5 pts
+        """
+        target = norm_key(org_name)
+        ref = parse_flexible_date(ref_date_str)
+        ratings = []
+        for r in self.records:
+            if norm_key(r.org_name) != target or r.actual_value_rating is None:
+                continue
+            age = (ref - parse_flexible_date(r.date_str)).days
+            if 0 <= age <= RATING_WINDOW_DAYS:
+                ratings.append(r.actual_value_rating)
+        if not ratings:
+            return 0, None
+        avg = sum(ratings) / len(ratings)
+        label = f"Learned Org ROI ({avg:.1f}/5 across {len(ratings)} rated in 12mo)"
+        if avg >= 4.5:
+            return 10, f"{label}: +10 pts"
+        if avg >= 3.8:
+            return 5, f"{label}: +5 pts"
+        if avg <= 2.2:
+            return -10, f"{label}: -10 pts"
+        if avg <= 2.7:
+            return -5, f"{label}: -5 pts"
+        return 0, None
+
+    def summary_by_org(self) -> dict[str, dict]:
+        """Visits per org (rated and unrated) plus the average of rated events only."""
+        groups: dict[str, dict] = {}
+        for r in self.records:
+            key = norm_key(r.org_name)
+            g = groups.setdefault(key, {"display_name": r.org_name, "visits": 0, "ratings": []})
+            g["visits"] += 1
+            if r.actual_value_rating is not None:
+                g["ratings"].append(r.actual_value_rating)
+        out = {}
+        for g in sorted(groups.values(), key=lambda g: g["visits"], reverse=True):
+            ratings = g["ratings"]
+            out[g["display_name"]] = {
+                "events_attended": g["visits"],
+                "rated_count": len(ratings),
+                "avg_roi_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
+            }
+        return out
+
+
+def score_single_event(
+    event: EventCandidate,
+    history: AttendanceHistory | None = None,
+    max_org_visits_90d: int = MAX_ORG_VISITS_90D,
+    max_topic_visits_30d: int = MAX_TOPIC_VISITS_30D,
+) -> EventEvaluation:
+    """Scores one event with the v6.3 rules and past attendance memory."""
+    reasons: list[str] = []
+    iso = event.iso_date
+
+    # --- STAGE 1: Hard dealbreakers and anti-redundancy ---
+    if event.has_hard_conflict:
+        return EventEvaluation(event, "REJECTED", 0, "BLOCKED — Hard Conflict",
+                               ["Collides with non-negotiable commitment."])
+    if event.over_budget:
+        return EventEvaluation(event, "REJECTED", 0, "BLOCKED — Over Budget",
+                               ["Ticket/travel cost exceeds budget."])
+
+    is_q4 = event.month in (10, 11, 12)
+    is_not_finale = event.macro_window != MacroWindow.END_OF_YEAR_FINALE
+    is_not_tier1 = event.exclusivity != ExclusivityTier.TIER_1_HAND_PICKED_PRIVATE
+
+    if is_q4 and event.is_happy_hour and is_not_finale and is_not_tier1:
+        defer_msg = (
+            "Q4 (Oct–Dec) routine happy hour: defer to the org's End-of-Year Finale."
+            if event.org_has_year_end_event
+            else "Q4 (Oct–Dec) unstructured happy hour lacks Tier 1 private density."
+        )
+        return EventEvaluation(event, "REJECTED", 0, "DEFERRED — Q4 Happy Hour Rule", [defer_msg])
+
+    recent_visits = (
+        history.recent_org_count(event.org_name, event.name, iso, SATURATION_WINDOW_DAYS)
+        if history else 0
+    )
+    effectively_familiar = event.is_familiar_org or recent_visits > 0
+
+    if effectively_familiar and not event.is_different_from_usual:
+        return EventEvaluation(
+            event, "REJECTED", 0, "SKIPPED — Redundant Wrapper Event",
+            [f"Already attended {event.org_name} ({recent_visits}x in 90d) and this format is nothing new."],
+        )
+
+    # --- STAGE 2: 0-100 exclusivity-first score ---
+    score = event.exclusivity.value
+    reasons.append(f"Exclusivity ({event.exclusivity.name}): +{event.exclusivity.value} pts")
+
+    if event.new_or_high_leverage_nodes:
+        score += 20
+        reasons.append("New/high-leverage founders, VCs, or hosts: +20 pts")
+    if event.concrete_output_leverage:
+        score += 20
+        reasons.append("Concrete output (Substack thesis, deal flow, or co-host lead): +20 pts")
+    if event.format_and_timing_fit:
+        score += 20
+        reasons.append(f"Tight format & timing ({event.duration_hours}h in {event.season}): +20 pts")
+    if event.macro_window != MacroWindow.REGULAR_WEEK and event.is_different_from_usual:
+        score += 10
+        reasons.append(f"Differentiated {event.macro_window.value} catalyst: +10 pts")
+
+    # --- STAGE 2B: saturation, topic fatigue, learned org ROI ---
+    if recent_visits > max_org_visits_90d and is_not_tier1 and is_not_finale:
+        score -= 20
+        reasons.append(
+            f"Org Saturation Warning: attended {event.org_name} {recent_visits}x in last 90d "
+            f"(max {max_org_visits_90d}): -20 pts"
+        )
+    elif recent_visits == 0:
+        score += 5
+        reasons.append(f"Fresh Org Discovery (0 prior visits to {event.org_name} in 90d): +5 pts")
+
+    if history and event.topic_tag:
+        topic_hits = history.recent_topic_count(event.topic_tag, event.name, iso, TOPIC_WINDOW_DAYS)
+        if topic_hits >= max_topic_visits_30d and is_not_tier1:
+            score -= 10
+            reasons.append(
+                f"Topic Fatigue ('{event.topic_tag}' attended {topic_hits}x in last 30d): -10 pts"
+            )
+
+    if history:
+        learned_delta, learned_note = history.learned_org_adjustment(event.org_name, iso)
+        if learned_delta != 0 and learned_note:
+            score += learned_delta
+            reasons.append(learned_note)
+
+    if not event.commute_manageable and is_not_tier1:
+        score -= 15
+        reasons.append(f"High {event.season} commute friction: -15 pts")
+    if event.duration_hours > 4.0 and event.exclusivity.value < 20:
+        score -= 15
+        reasons.append("4h+ duration without strict curation: -15 pts")
+
+    score = max(0, min(100, score))
+
+    # --- STAGE 3: energy check and minimum threshold ---
+    if not event.excited_to_go and is_not_tier1:
+        return EventEvaluation(event, "REJECTED", score, "REJECTED — Fails Energy Check",
+                               reasons + ["Fails 'happening tomorrow' test."])
+    if score >= 85:
+        band = "P1 — Inner-Circle Lock (85-100)"
+    elif score >= 70:
+        band = "P2 — High-Signal Yes (70-84)"
+    elif score >= 55:
+        band = "P3 — Conditional Backup (55-69)"
+    else:
+        return EventEvaluation(event, "REJECTED", score, "P4 — Automatic No (<55)", reasons)
+
+    return EventEvaluation(event, "LOCKED", score, band, reasons)
+
+
+def compare_two(
+    option_a: EventCandidate,
+    option_b: EventCandidate,
+    history: AttendanceHistory | None = None,
+) -> dict:
+    """Head-to-head comparison of two events, with a winner and a written verdict."""
+    eval_a = score_single_event(option_a, history=history)
+    eval_b = score_single_event(option_b, history=history)
+
+    if eval_a.status == "REJECTED" and eval_b.status != "REJECTED":
+        winner, runner_up = eval_b, eval_a
+        verdict = f"PICK '{eval_b.event.name}' — '{eval_a.event.name}' failed the gates ({eval_a.band})."
+    elif eval_b.status == "REJECTED" and eval_a.status != "REJECTED":
+        winner, runner_up = eval_a, eval_b
+        verdict = f"PICK '{eval_a.event.name}' — '{eval_b.event.name}' failed the gates ({eval_b.band})."
+    elif eval_a.status == "REJECTED" and eval_b.status == "REJECTED":
+        winner, runner_up = eval_a, eval_b
+        verdict = f"SKIP BOTH — Neither cleared the 55-pt bar ({eval_a.band} vs. {eval_b.band})."
+    else:
+        ranked = sorted(
+            [eval_a, eval_b],
+            key=lambda x: (x.score, x.event.exclusivity.value),
+            reverse=True,
+        )
+        winner, runner_up = ranked[0], ranked[1]
+        margin = winner.score - runner_up.score
+        verdict = (
+            f"PICK '{winner.event.name}' ({winner.score}/100) over '{runner_up.event.name}' "
+            f"({runner_up.score}/100) [+{margin} pt edge]."
+        )
+
+    return {"verdict": verdict, "winner": winner, "runner_up": runner_up}
+
+
+def _optimize_single_iso_week(
+    week_label: str,
+    events: list[EventCandidate],
+    max_events: int = 2,
+    allow_back_to_back_evenings: bool = False,
+    history: AttendanceHistory | None = None,
+) -> WeeklyPlan:
+    qualifying: list[EventEvaluation] = []
+    evicted: list[EventEvaluation] = []
+    rejected: list[EventEvaluation] = []
+
+    for ev in events:
+        res = score_single_event(ev, history=history)
+        (rejected if res.status == "REJECTED" else qualifying).append(res)
+
+    qualifying.sort(key=lambda r: (r.score, r.event.exclusivity.value), reverse=True)
+
+    # Step 1: same date and time slot collisions
+    slot_winners: dict[tuple[str, TimeSlot], EventEvaluation] = {}
+    collision_free: list[EventEvaluation] = []
+    for item in qualifying:
+        slot_key = (item.event.iso_date, item.event.time_slot)
+        if slot_key in slot_winners:
+            winner = slot_winners[slot_key]
+            item.status = "EVICTED_COLLISION"
+            item.reasons.append(
+                f"Lost {item.event.iso_date} ({item.event.time_slot}) collision to "
+                f"'{winner.event.name}' ({winner.score}/100)."
+            )
+            evicted.append(item)
+        else:
+            slot_winners[slot_key] = item
+            collision_free.append(item)
+
+    # Step 2: weekly cap and back-to-back evening recovery
+    locked: list[EventEvaluation] = []
+    booked_evening_days: set[int] = set()
+    for item in collision_free:
+        if len(locked) >= max_events:
+            item.status = "EVICTED_WEEKLY_CAP"
+            item.reasons.append(
+                f"Weekly cap ({max_events} events) reached; scored {item.score}/100 "
+                f"vs. cutoff {locked[-1].score}/100."
+            )
+            evicted.append(item)
+            continue
+
+        is_adjacent_evening = (
+            item.event.time_slot == "evening"
+            and not allow_back_to_back_evenings
+            and item.event.exclusivity != ExclusivityTier.TIER_1_HAND_PICKED_PRIVATE
+            and (
+                (item.event.day_index - 1) in booked_evening_days
+                or (item.event.day_index + 1) in booked_evening_days
+            )
+        )
+        if is_adjacent_evening:
+            item.status = "EVICTED_BACK_TO_BACK"
+            item.reasons.append("Skipped to avoid back-to-back evening burnout (not Tier 1 private).")
+            evicted.append(item)
+            continue
+
+        locked.append(item)
+        if item.event.time_slot == "evening":
+            booked_evening_days.add(item.event.day_index)
+
+    locked.sort(key=lambda r: (r.event.parsed_date, r.event.start_hour_24))
+    return WeeklyPlan(week_label=week_label, locked=locked, evicted=evicted, rejected=rejected)
+
+
+def optimize_schedule(
+    events: list[EventCandidate],
+    max_events_per_week: int = 2,
+    allow_back_to_back_evenings: bool = False,
+    history: AttendanceHistory | None = None,
+) -> list[WeeklyPlan]:
+    """Groups candidates by ISO week (Mon-Sun) and applies a separate cap to each week."""
+    by_week: dict[tuple[int, int], list[EventCandidate]] = {}
+    for ev in events:
+        by_week.setdefault(ev.iso_week_key, []).append(ev)
+
+    plans = []
+    for (iso_year, iso_week), week_events in sorted(by_week.items()):
+        plans.append(
+            _optimize_single_iso_week(
+                week_label=f"{iso_year}-W{iso_week:02d}",
+                events=week_events,
+                max_events=max_events_per_week,
+                allow_back_to_back_evenings=allow_back_to_back_evenings,
+                history=history,
+            )
+        )
+    return plans
+
+
+# --- Demo ----------------------------------------------------------------------
+# The demo reads and writes its own log file (attendance_log.demo.json), so running it
+# never touches your real attendance_log.json.
+
+def _demo_seed_records() -> list[PastAttendanceRecord]:
+    return [
+        PastAttendanceRecord("AI Build Club Oct Salon", "AI Build Club", "2026-10-14",
+                             "TIER_2_UNLISTED_MEMBER_DROP", "ai-agents", 5),
+        PastAttendanceRecord("AI Build Club Nov Demo", "AI Build Club", "2026-11-04",
+                             "TIER_2_UNLISTED_MEMBER_DROP", "ai-agents", 5),
+        PastAttendanceRecord("AI Build Club Nov Workshop", "AI Build Club", "2026-11-18",
+                             "TIER_2_UNLISTED_MEMBER_DROP", "ai-agents", 4),
+    ]
+
+
+def _demo_candidates() -> list[EventCandidate]:
+    return [
+        EventCandidate(
+            name="AI Build Club: December Agents Night",
+            org_name="AI Build Club",
+            date_str="Dec 9, 2026",
+            day_index=2, time_slot="evening", month=12, season="winter",
+            start_hour_24=18, duration_hours=2.5,
+            exclusivity=ExclusivityTier.TIER_2_UNLISTED_MEMBER_DROP,
+            topic_tag="ai-agents", is_familiar_org=True, is_different_from_usual=True,
+            new_or_high_leverage_nodes=True, concrete_output_leverage=True, format_and_timing_fit=True,
+        ),
+        EventCandidate(
+            name="US-Sweden Dual-Use & Deep Tech Forum",
+            org_name="National IQ",
+            date_str="2026-12-09",
+            day_index=2, time_slot="evening", month=12, season="winter",
+            start_hour_24=17, duration_hours=2.5,
+            exclusivity=ExclusivityTier.TIER_3_APPROVAL_REQUIRED_CAP,
+            topic_tag="defense-tech",
+            new_or_high_leverage_nodes=True, concrete_output_leverage=True, format_and_timing_fit=True,
+        ),
+        EventCandidate(
+            name="SAIR Holiday Founder Salon",
+            org_name="SAIR",
+            date_str="2026-12-16",
+            day_index=2, time_slot="evening", month=12, season="winter",
+            start_hour_24=19, duration_hours=2.5,
+            exclusivity=ExclusivityTier.TIER_1_HAND_PICKED_PRIVATE,
+            macro_window=MacroWindow.END_OF_YEAR_FINALE,
+            topic_tag="founder-salon",
+            new_or_high_leverage_nodes=True, concrete_output_leverage=True, format_and_timing_fit=True,
+        ),
+    ]
+
+
+def _print_plans(plans: list[WeeklyPlan]) -> None:
+    for p in plans:
+        print(f"=== {p.week_label} LOCKED ({len(p.locked)}) ===")
+        for item in p.locked:
+            print(f"  [LOCKED] {item.score}/100 | {item.event.iso_date} | {item.event.name}")
+        for item in p.evicted:
+            print(f"  [EVICTED] {item.score}/100 | {item.event.name} -> {item.reasons[-1]}")
+
+
+def main() -> None:
+    history = AttendanceHistory.load(DEMO_LOG_PATH)
+    if not history.records:
+        history.records = _demo_seed_records()
+
+    candidates = _demo_candidates()
+
+    print("=== PLAN (before logging) ===")
+    plans = optimize_schedule(candidates, max_events_per_week=2, history=history)
+    _print_plans(plans)
+
+    # Log the week-50 locks as attended (unrated), then re-run.
+    # Self-exclusion means the logged events should not penalize themselves.
+    added = history.log_from_plan(plans[0])
+    print(f"\nLogged {added} event(s) as unrated.")
+    print("=== PLAN (after logging, self-exclusion check) ===")
+    _print_plans(optimize_schedule(candidates, max_events_per_week=2, history=history))
+
+    # Rate the event that was actually logged after going, then the org's learned ROI shifts.
+    rated = history.update_rating("US-Sweden Dual-Use & Deep Tech Forum", 5, iso_date="2026-12-09",
+                                  notes="Met two dual-use seed founders.")
+    print(f"\nRated US-Sweden event: {rated}")
+
+    duel = compare_two(candidates[0], candidates[1], history=history)
+    print("\n=== HEAD-TO-HEAD ===")
+    print(" ", duel["verdict"])
+    for r in duel["winner"].reasons:
+        print("   +", r)
+    for r in duel["runner_up"].reasons:
+        print("   -", r)
+
+    history.save(DEMO_LOG_PATH)
+    print("\nOrg summary:", history.summary_by_org())
+
+
+if __name__ == "__main__":
+    main()
